@@ -37,7 +37,14 @@ def runcompiler(payload, debuglevel, optimizationlevel):
         handle.write(payload)
         handle.close()
         result = subprocess.run(
-            [compiler, "--binary", "-O%d" % optimizationlevel, "-g%d" % debuglevel, path],
+            [
+                compiler,
+                "--binary",
+                "--fflags=LuauExperimentalIfLocalSyntax=true,LuauExperimentalWhileLocalSyntax=true",
+                "-O%d" % optimizationlevel,
+                "-g%d" % debuglevel,
+                path,
+            ],
             capture_output=True,
         )
     except OSError as problem:
