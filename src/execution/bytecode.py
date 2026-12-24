@@ -1,0 +1,113 @@
+import hashlib
+import os
+import subprocess
+import tempfile
+
+sizethreshold = 512
+padguard = "__bi_bytecode_pad_guard"
+
+marker = bytes.fromhex("527a104a5b3209e0")
+error = ""
+
+def compilerpath():
+    override = os.environ.get("BI_LUAU_COMPILE", "")
+    if override:
+        return override
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(root, "bin", "luau-compile")
+
+def padprefix(count):
+    lines = ["if " + padguard + " then"]
+    for index in range(count):
+        token = ("BI_PAD_%02d_" % index) + ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" * 3)
+        lines.append('  local __bi_pad_%d = "%s"' % (index, token))
+        lines.append("  print(__bi_pad_%d)" % index)
+    lines.append("end")
+    return "\n".join(lines) + "\n"
+
+def runcompiler(payload, debuglevel, optimizationlevel):
+    global error
+    compiler = compilerpath()
+    if not (os.path.isfile(compiler) and os.access(compiler, os.X_OK)):
+        error = "luau compiler is missing at " + compiler
+        return b""
+    handle = tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8")
+    path = handle.name
+    try:
+        handle.write(payload)
+        handle.close()
+        result = subprocess.run(
+            [compiler, "--binary", "-O%d" % optimizationlevel, "-g%d" % debuglevel, path],
+            capture_output=True,
+        )
+    except OSError as problem:
+        error = str(problem)
+        return b""
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    if result.returncode != 0 or not result.stdout:
+        error = result.stderr.decode("utf-8", "replace").strip() or "luau compilation failed"
+        return b""
+    error = ""
+    return result.stdout
+
+def compile(source, debuglevel=0, optimizationlevel=1):
+    global error
+    payload = source if isinstance(source, str) else bytes(source).decode("utf-8", "replace")
+    raw = runcompiler(payload, debuglevel, optimizationlevel)
+    if not raw:
+        return b""
+    if len(raw) >= sizethreshold:
+        return raw
+    for count in range(4, 40, 2):
+        padded = padprefix(count) + payload
+        attempt = runcompiler(padded, debuglevel, optimizationlevel)
+        if attempt and len(attempt) >= sizethreshold:
+            return attempt
+    error = "could not pad bytecode above size threshold"
+    return b""
+
+def sign(bytecodeblob):
+    if not bytecodeblob:
+        return b""
+    seed = hashlib.blake2b(bytes(bytecodeblob), digest_size=16).digest()
+    head = seed[:4]
+    middle = seed[4:16]
+    left = bytes(a ^ b for a, b in zip(head, bytes.fromhex("70181774")))
+    right = bytes(a ^ b for a, b in zip(head, bytes.fromhex("32c46a01")))
+    error = ""
+    return bytes(bytecodeblob) + head + middle + left + right
+
+def buildblob(bytecodeblob):
+    from . import opcode
+
+    encoded, count, chunks = opcode.encodemodule(bytecodeblob)
+    signed = sign(encoded)
+    if not signed:
+        return b""
+    return marker + signed
+
+def verify(source):
+    bytecode = compile(source)
+    if not bytecode:
+        return (False, error or "compile failed")
+    if bytecode[0] != 0x0E:
+        return (False, "unexpected bytecode version")
+    from . import opcode
+
+    try:
+        regions, version, typesversion = opcode.findcoderegions(bytecode)
+    except ValueError as problem:
+        return (False, str(problem))
+    for codeoffset, sizecode in regions:
+        sequence = opcode.walk(bytecode, codeoffset, sizecode, encoded=False)
+        if not sequence:
+            return (False, "empty function")
+        if sequence[-1][0] + opcode.oplength(sequence[-1][2]) * 4 != codeoffset + sizecode * 4:
+            return (False, "desynchronised walk")
+        if sequence[-1][2] != 22:
+            return (False, "function does not end in return")
+    return (True, "")

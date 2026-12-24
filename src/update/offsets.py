@@ -1,0 +1,214 @@
+# latest roblox offsets
+# offsets were dumped by @faded.cold 
+
+class Offsets:
+    ClientVersion = "2.750.0.2046"
+
+    class FakeDataModel:
+        Pointer = 0x77698C8
+        RealDataModel = 0x1F8
+
+    class Instance:
+        This = 0x8
+        NameContainer = 0x68
+        Name = 0x0
+        ChildrenStart = 0x98
+        ChildrenEnd = 0x8
+        ChildrenCapacity = 0xA8
+        ChildrenStride = 0x10
+        Parent = 0x60
+        ClassDescriptor = 0x18
+        ClassName = 0x8
+        ClassBase = 0x1B8
+
+    class Players:
+        LocalPlayer = 0x108
+
+    class Player:
+        UserId = 0xB8
+        DisplayName = 0x108
+        ModelInstance = 0x288
+        Mouse = 0x1250
+
+    class Humanoid:
+        Health = 0x174
+        MaxHealth = 0x190
+        WalkSpeed = 0x1B8
+        WalkSpeedCheck = 0x38C
+        JumpPower = 0x18C
+        JumpHeight = 0x188
+        HipHeight = 0x178
+        MaxSlopeAngle = 0x194
+        HealthDisplayDistance = 0x16C
+        NameDisplayDistance = 0x198
+
+    class DataModel:
+        PlaceId = 0x190
+        GameId = 0x188
+        CreatorId = 0x180
+        PlaceVersion = 0x1AC
+        Workspace = 0x150
+
+    class Workspace:
+        CurrentCamera = 0x468
+        Gravity = 0x988
+        DistributedGameTime = 0x488
+
+    class Camera:
+        CameraSubject = 0xA8
+        CFrame = 0xB8
+        Position = 0xDC
+        FieldOfView = 0x120
+
+    class Model:
+        PrimaryPart = 0x218
+
+    class BasePart:
+        Primitive = 0x168
+
+    class Primitive:
+        Rotation = 0xB0
+        Position = 0xD4
+        Size = 0x1C4
+        AssemblyLinearVelocity = 0xE0
+        AssemblyAngularVelocity = 0xEC
+
+    class Misc:
+        Value = 0xA0
+        StringLength = 0x8
+        StringPointer = 0x10
+
+    class ModuleScript:
+        Container = 0x110
+        State = 0x128
+        ContainerDigest = 0x0
+        ContainerSize = 0x18
+        ContainerLength = 0x20
+        ContainerBuffer = 0x28
+        ContainerId = 0x30
+
+    class ScriptContext:
+        RequireBypass = 0xB60
+
+    class Lua:
+        LuaVM_Load = 0x245547A
+        auxsort = 0x24FD8C3
+        buffer_read = 0x46736FE
+        luaB_print = 0x466C5E2
+        luaB_next = 0x24FBE48
+        luaB_type = 0x466CBB5
+        luaB_tostring = 0x466CB87
+        luaB_tonumber = 0x466CA32
+        luaB_unpack = 0x466DA85
+        luaD_growstack = 0x24C3515
+        luaD_pcall = 0x24566CD
+        luaD_precall = 0x245B8E1
+        luaD_rawrunprotected = 0x236391A
+        luaH_getstr = 0x236BFF2
+        luaH_new = 0x2363A87
+        luaH_set = 0x2364C25
+        luaM_toobig = 0x35305AC
+        luaU_Deserialize = 0x3533B20
+        lua_newthread = 0x2452F1C
+        lua_next = 0x24CA28D
+        lua_resume = 0x245B857
+        pseudo2addr = 0x35301D0
+        str_find = 0x466F3CE
+        str_format = 0x466F3D8
+
+    class LuaState:
+        Status = 0x3
+        IsActive = 0x5
+        Global = 0x18
+        Base = 0x20
+        StackLast = 0x28
+        CallInfoPtr = 0x30
+        Top = 0x38
+        Stack = 0x40
+        BaseCi = 0x50
+        GlobalsTable = 0x68
+
+    class GlobalState:
+        GcThreshold = 0x30
+        TotalBytes = 0x38
+        Registry = 0x620
+
+    class CallInfo:
+        Base = 0x0
+        Proto = 0x8
+        Function = 0x10
+        Top = 0x18
+        SavedPc = 0x20
+        NResults = 0x28
+        Flags = 0x2C
+        Size = 0x30
+
+    class TValue:
+        Value = 0x0
+        Extra = 0x8
+        Tag = 0xC
+        Size = 0x10
+        TagNil = 0x0
+        TagBoolean = 0x1
+        TagLightUserdata = 0x2
+        TagNumber = 0x3
+        TagVector = 0x4
+        TagString = 0x5
+        TagTable = 0x6
+        TagFunction = 0x7
+        TagUserdata = 0x8
+        TagThread = 0x9
+        TagBuffer = 0xA
+        TagClass = 0xB
+
+    class Closure:
+        IsC = 0x3
+        StackSize = 0x4
+        Env = 0x10
+        LuaProto = 0x18
+        CFunction = 0x28
+
+class offsets:
+    def __init__(self, table=None):
+        self.table = table if isinstance(table, dict) else buildtable()
+
+    def get(self, path, default=0):
+        slot = self.table
+        for part in path.split("."):
+            if not isinstance(slot, dict) or part not in slot:
+                return default
+            slot = slot[part]
+        if isinstance(slot, bool) or not isinstance(slot, int):
+            return default
+        return slot
+
+    @property
+    def clientversion(self):
+        return self.table.get("clientversion", "")
+
+def buildtable():
+    table = {"clientversion": Offsets.ClientVersion}
+    for name, value in vars(Offsets).items():
+        if name.startswith("__") or name == "ClientVersion":
+            continue
+        if not isinstance(value, type):
+            continue
+        group = {}
+        for field, number in vars(value).items():
+            if field.startswith("__") or isinstance(number, type):
+                continue
+            if isinstance(number, bool) or not isinstance(number, int):
+                continue
+            group[field] = number
+        if group:
+            table[name] = group
+    return table
+
+state = {}
+
+def getoffsets():
+    cached = state.get("current")
+    if cached is None:
+        cached = offsets(buildtable())
+        state["current"] = cached
+    return cached
