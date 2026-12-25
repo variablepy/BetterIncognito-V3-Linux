@@ -89,6 +89,8 @@ class workspace:
     def resolve(self, path):
         if not isinstance(path, str):
             raise denied("path must be a string")
+        if "\x00" in path:
+            raise denied("invalid path: embedded null byte")
         text = path.replace("\\", "/").strip()
         if text.startswith("/") or text.startswith("~") or text.startswith(".."):
             raise denied("paths must stay inside the workspace")
@@ -580,6 +582,59 @@ def gethwid():
             machine_id = platform.node()
     seed = str(machine_id) + "|" + platform.node() + "|" + platform.system() + "|" + platform.machine()
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()
+def regexescape(text):
+    import re
+
+    return re.escape(str(text))
+
+
+def regexmatch(pattern, text):
+    import json
+    import re
+
+    try:
+        match = re.search(pattern, str(text))
+    except re.error as problem:
+        raise denied("regex: " + str(problem))
+    if match is None:
+        return json.dumps({"captures": None})
+    captures = [match.group(0)]
+    for group in match.groups():
+        captures.append(group if group is not None else "")
+    return json.dumps({"captures": captures})
+
+
+def regexreplace(pattern, text, replacement):
+    import re
+
+    try:
+        return re.sub(pattern, replacement, str(text))
+    except re.error as problem:
+        raise denied("regex: " + str(problem))
+
+
+def getclipboard():
+    commands = []
+    if os.environ.get("WAYLAND_DISPLAY"):
+        commands.append(["wl-paste", "-n"])
+    commands.append(["xclip", "-selection", "clipboard", "-o"])
+    commands.append(["xsel", "--clipboard", "--output"])
+    for command in commands:
+        if shutil.which(command[0]) is None:
+            continue
+        try:
+            result = subprocess.run(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+            )
+        except Exception:
+            continue
+        if result.returncode == 0:
+            return result.stdout.decode("utf-8", "replace")
+    return ""
+
 def setclipboard(text):
     if not isinstance(text, str) or not text:
         raise denied("setclipboard: expected a string")
@@ -701,8 +756,12 @@ routes = {
     "getcustomasset": lambda body: vault.getcustomasset(body.get("path", "")),
     "request": lambda body: json.dumps(sendrequest(body)[0]),
     "setclipboard": lambda body: setclipboard(body.get("text", "")),
+    "getclipboard": lambda body: getclipboard(),
     "crypt_random": lambda body: cryptrandom(body.get("size", 0)),
     "gethwid": lambda body: gethwid(),
+    "regex_escape": lambda body: regexescape(body.get("text", "")),
+    "regex_match": lambda body: regexmatch(body.get("pattern", ""), body.get("text", "")),
+    "regex_replace": lambda body: regexreplace(body.get("pattern", ""), body.get("text", ""), body.get("replacement", "")),
     "rconsolecreate": lambda body: rconsolecreate(),
     "rconsoledestroy": lambda body: rconsoledestroy(),
     "rconsoleshow": lambda body: rconsoleshow(),
@@ -1018,6 +1077,8 @@ class handler(BaseHTTPRequestHandler):
                 self.send(200, action(request))
             except denied as problem:
                 self.send(403, str(problem))
+            except ValueError as problem:
+                self.send(400, str(problem))
             except OSError as problem:
                 self.send(500, str(problem))
             return
