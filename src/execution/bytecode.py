@@ -97,6 +97,9 @@ def buildblob(bytecodeblob):
         return b""
     return marker + signed
 
+def lasterror():
+    return error or "luau compilation failed"
+
 def verify(source):
     bytecode = compile(source)
     if not bytecode:

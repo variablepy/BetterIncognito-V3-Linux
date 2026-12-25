@@ -104,35 +104,6 @@ local function owns()
 	return mine == true
 end
 
-local function ask(name)
-	local state = nil
-	local responded = false
-	pcall(function()
-		http:RequestInternal({
-			Url = serverurl .. "/ls?c=" .. name .. "&g=" .. tostring(generation),
-			Method = "POST",
-			Body = "",
-			Headers = { ["Content-Type"] = "text/plain" },
-		}):Start(function(success, response)
-			responded = true
-			if success and response ~= nil then
-				state = response.StatusCode
-			else
-				state = 0
-			end
-		end)
-	end)
-	local waited = 0
-	while not responded and waited < 500 do
-		task.wait(0.01)
-		waited = waited + 1
-	end
-	if not responded then
-		return 0
-	end
-	return state or 0
-end
-
 local slotnames = { "bslot1", "bslot2", "bslot3", "bslot4" }
 local slots = {}
 for index = 1, #slotnames do
@@ -151,27 +122,24 @@ for index = 1, #slotnames do
 end
 
 local serial = 0
-local ticks = 0
 local retired = false
 
 task.spawn(function()
 	while not retired and owns() do
-		ticks = ticks + 1
-		beat.Value = ticks
 		serial = serial + 1
+		beat.Value = serial
 		local index = ((serial - 1) % #slots) + 1
-		local status = ask(slotnames[index])
+		local body, status = bi.httpPost("/ls?c=" .. slotnames[index] .. "&g=" .. tostring(generation), "", 5)
 		if status == 409 then
 			retired = true
-		else
-			if status == 200 then
-				local ok, chunk = pcall(require, slots[index])
-				if ok and type(chunk) == "function" then
-					pcall(setfenv, chunk, getfenv(0))
-					task.spawn(pcall, chunk)
-				end
+		elseif status == 200 then
+			local ok, chunk = pcall(require, slots[index])
+			if ok and type(chunk) == "function" then
+				pcall(setfenv, chunk, getfenv(0))
+				task.spawn(pcall, chunk)
 			end
-			task.wait(0.2)
+		elseif status == nil or status == 0 or status >= 500 then
+			task.wait(0.1)
 		end
 	end
 	if owns() then
@@ -184,7 +152,7 @@ bootstrapscript = """
 local ok, made = pcall(function()
 	local cg = game:GetService("CoreGui")
 	local out = {}
-	for i = 1, 3 do
+	for i = 1, 5 do
 		local name = "bibootbuf" .. i
 		local h = cg:FindFirstChild(name)
 		local keep = false
@@ -642,23 +610,11 @@ class sploit:
         return reason or reasonbusy
 
     def run(self, source, show=True):
-        from . import bridge
-
-        if self.runviaexists():
-            delivered, detail = self.runvialistener(source, show=show)
-            if delivered:
-                return (True, detail)
-
-        environment = self.loadenvironment(bridge.port)
-        if not environment:
-            return (False, "the environment folder is missing at " + self.environmentdir())
-        tag = "%d" % int(time.time() * 1000)
-        marker = self.loadmarker(tag)
-        if not marker:
-            return (False, "the marker script is missing at " + self.markerpath())
-        full = environment + "\n" + marker + "\ndo\n" + source + "\nend\n"
-        full += "\nreturn {HideTemp=print,GetIsModal=print}\n"
-        return self.fire(full, tag, show)
+        if not self.runviaexists():
+            ok, detail = self.inject(show=False)
+            if not ok:
+                return (False, detail)
+        return self.runvialistener(source, show=show)
 
     def runviaexists(self):
         from . import bridge
@@ -675,13 +631,14 @@ class sploit:
     def runvialistener(self, source, show=False):
         from . import bridge
 
-        if not bridge.queue.offer(source):
-            return (False, "the listener queue rejected the script")
-
+        ticket = bridge.queue.offer(source)
+        if not ticket.done.wait(6.0):
+            return (False, "the listener is busy, try again")
+        if not ticket.ok:
+            return (False, ticket.message or "the listener could not run the script")
         if show:
             print("via        listener")
             print("queued     " + str(len(source)) + " bytes")
-
         return (True, {
             "via": "listener",
             "queued": len(source),

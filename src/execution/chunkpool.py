@@ -24,6 +24,9 @@ slotcounter = 0
 def capacityfor(length):
     return ((length + 8) & ~7) | 1
 
+def cleanup(mem):
+    return
+
 def installnode(mem, node, blob):
     global slotcounter
     if not mem or not mem.valid():
