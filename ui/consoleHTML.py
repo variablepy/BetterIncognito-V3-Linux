@@ -6,7 +6,7 @@ content=r"""
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
     <meta charset="UTF-8">
-    <title>BetterIncognito V3 BETA</title>
+    <title>Console</title>
     <style>
         body, html {
             height: 100%;
@@ -51,12 +51,12 @@ content=r"""
             width: 100%;
         }
 
-        .top-bar svg {
+        .top-bar img, .top-bar svg {
             margin-right: 6px;
             height: 20px;
             width: 20px;
             cursor: pointer;
-            display: block;
+            display: flex;
             background-color: #303030;
             border-radius: 7px;
             padding: 9px;
@@ -116,11 +116,6 @@ content=r"""
             color: #ffc251;
         }
 
-        svg.lucide {
-            flex: none;
-            display: block;
-        }
-
         .window-controls {
             display: flex;
             align-items: center;
@@ -154,16 +149,16 @@ content=r"""
 </head>
 <body>
     <div class="top-bar pywebview-drag-region">
-        <svg class="lucide lucide-eraser" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="clear"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/> <path d="m5.082 11.09 8.828 8.828"/></svg>
-        <svg class="lucide lucide-copy" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="copy"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        <svg draggable="false" id="clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+        <svg draggable="false" id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
            
         <div class="search-container">
-            <svg class="lucide lucide-search search-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/> <circle cx="11" cy="11" r="8"/></svg> 
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg> 
             <input type="text" placeholder="Search...">
         </div>
         <div class="window-controls">
-            <div id="minimize" class="window-button"><svg class="lucide lucide-minus" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M5 12h14"/></svg></div>
-            <div id="close" class="window-button"><svg class="lucide lucide-x" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></div>
+            <div id="minimize" class="window-button"><svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></div>
+            <div id="close" class="window-button"><svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></div>
         </div>
     </div>
     <div class="output">
@@ -182,30 +177,24 @@ content=r"""
     };
 
     function printMessage(message, type = 'Enum.MessageType.MessageOutput') {
-        const now = new Date();
-        const hours = now.getHours().toString().padStart(2, '0');
-        const minutes = now.getMinutes().toString().padStart(2, '0');
-        const seconds = now.getSeconds().toString().padStart(2, '0');
-        const timeString = `[${hours}:${minutes}:${seconds}]`;
+        printMessages([[message, type]]);
+    }
 
-        const escapeHtml = text => text.replace(/&/g, '&amp;')
-                                    .replace(/</g, '&lt;')
-                                    .replace(/>/g, '&gt;')
-                                    .replace(/"/g, '&quot;')
-                                    .replace(/'/g, '&#039;')
-                                    .replace(/\n/g, '<br>'); 
-                                    
-        const formattedMessage = escapeHtml(message);
-
-        const fullMessage = `${timeString} ${formattedMessage}`;
-        const messageDiv = document.createElement('div');
-
-        const className = messageTypeMapping[type] || 'message';
-        messageDiv.className = className;
-        messageDiv.innerHTML = fullMessage; 
-        messageDiv.style.whiteSpace = 'pre-wrap';
-
-        outputContainer.appendChild(messageDiv);
+    function printMessages(messages) {
+        const fragment = document.createDocumentFragment();
+        for (const [message, type = 'Enum.MessageType.MessageOutput'] of messages) {
+            const now = new Date();
+            const hours = now.getHours().toString().padStart(2, '0');
+            const minutes = now.getMinutes().toString().padStart(2, '0');
+            const seconds = now.getSeconds().toString().padStart(2, '0');
+            const timeString = `[${hours}:${minutes}:${seconds}]`;
+            const messageDiv = document.createElement('div');
+            messageDiv.className = messageTypeMapping[type] || 'message';
+            messageDiv.textContent = `${timeString} ${String(message)}`;
+            messageDiv.style.whiteSpace = 'pre-wrap';
+            fragment.appendChild(messageDiv);
+        }
+        outputContainer.appendChild(fragment);
     }
 
     if (minimize) {

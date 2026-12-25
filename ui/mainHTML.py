@@ -27,10 +27,6 @@ content=r"""
             overflow: hidden;
         }
 
-        body * {
-            transition: width 0.14s ease, height 0.3s ease;
-        }
-
         ::-webkit-scrollbar {
             width: 5px;
             height: 5px;
@@ -54,146 +50,156 @@ content=r"""
 
         .left-container {
             position: relative;
+            display: flex;
+            flex-direction: column;
             background-color: #282828;
             width: 300px;
-            height: 98%;
-            margin-top: 32px;
-            border-right: 1px solid #454545;
-            transition: none;
-        }
-
-        .top-left-container {
-            margin-top: -10px;
-            padding: 3px 20px
-        }
-
-        .info-container {
-            display: flex;
-            align-items: center;
-        }
-
-        .info-container > svg {
-            margin-top: 7px;
-            margin-right: 14px;
-            width: 35px;
-            height: 35px;
-        }
-
-        .info-text > h2 {
-            font-size: 16px;
-            margin-bottom: 0;
-            margin-top: 12px;
-        }
-
-        .info-text > span {
-            color: #a8a8a8;
-            font-size: 12px;
-        }
-        .spacer {
-            flex-grow: 1;
-        }
-
-        .filesystem-buttons {
-            display: flex;
-            background-color: #303030;
-            border-radius: 7px;
-            margin-top: 15px;
-            padding: 9px 13px;
-            box-shadow: inset 0 1px 2px 0 rgba(255, 255, 255, 0.08);
-        }
-
-        .filesystem-buttons > svg {
-            width: 18px;
-            height: 18px;
-            margin-right: 10px;
-            cursor: pointer;
-        }
-
-        .undo-buttons {
-            display: flex;
-            margin-left: 50px;
-            gap: 20px;
-        }
-
-        .undo-buttons > svg {
-            width: 18px;
-            height: 18px;
-            cursor: pointer;
+            height: 100%;
+            border-right: 1px solid #3a3a3a;
+            flex: none;
+            overflow: hidden;
         }
 
         .bottom-left-container {
-            margin-top: 10px;
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            margin-top: 8px;
+            padding: 0 12px 10px;
             font-weight: 500;
+        }
+
+        .folder-section {
+            margin-bottom: 6px;
+        }
+
+        .folder-section + .folder-section {
+            border-top: 1px solid #343434;
+            padding-top: 6px;
         }
 
         .folder-header {
             display: flex;
-            position: relative;
             align-items: center;
-            padding: 10px 29px;
-            font-size: 13px;
-            gap: 10px;
-
+            height: 28px;
+            padding: 0 8px;
+            gap: 7px;
+            border-radius: 5px;
+            color: #b6b6b6;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.12s ease, color 0.12s ease;
         }
 
-        .folder-header > svg {
-            width: 15px;
-            height: 15px;
+        .folder-header:hover {
+            background-color: #2f2f2f;
+            color: #ededed;
+        }
+
+        .folder-header > img, .folder-header > svg:first-child {
+            width: 14px;
+            height: 14px;
+            flex: none;
+            opacity: 0.65;
         }
 
         .folder-arrow {
-            position: absolute;
-            right: 30px;
-        }
-        .collapse-icon, .expland-icon {
             margin-left: auto;
-            cursor: pointer;
+            width: 13px;
+            height: 13px;
+            flex: none;
+            opacity: 0.55;
+            transition: transform 0.2s ease, opacity 0.12s ease;
+        }
+
+        .folder-header:hover .folder-arrow {
+            opacity: 0.9;
         }
 
         .files-container-wrapper {
             position: relative;
-            max-height: 250px;
+            max-height: 170px;
             overflow: hidden;
-            overflow-y: scroll;
-            padding-bottom: 5px;
-            transition: max-height 0.3s ease-in-out;
+            overflow-y: auto;
+            padding: 2px 0 4px;
         }
 
         .files-container {
-            margin-top: 5px;
-            overflow-y: scroll;
-            overflow-x: hidden;
+            overflow: visible;
+            margin-top: 0;
         }
 
         .file-wrapper {
-            padding-left: 40px;
             width: 100%;
+            border-radius: 5px;
+            transition: background-color 0.12s ease;
         }
 
         .file-wrapper:hover {
-            background-color: #303030;
+            background-color: #2f2f2f;
         }
 
         .file {
             display: flex;
             align-items: center;
             width: 100%;
-            padding: 9px 4px;
+            box-sizing: border-box;
+            padding: 5px 8px 5px 15px;
+            border-radius: 5px;
             font-size: 12px;
+            font-weight: 400;
+            color: #c4c4c4;
             cursor: pointer;
+            overflow: hidden;
+            transition: color 0.12s ease;
         }
 
-        .file > svg {
-            width: 15px;
-            height: 15px;
-            margin-right: 7px;
+        .file-wrapper:hover .file {
+            color: #f0f0f0;
+        }
+
+        .file > img, .file > span > svg {
+            width: 14px;
+            height: 14px;
+            margin-right: 8px;
+            flex: none;
+            opacity: 0.5;
+        }
+
+        .file > span:first-child {
+            display: inline-flex;
+            align-items: center;
+            flex: none;
+        }
+
+        .file-name {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .files-empty {
+            padding: 6px 15px 7px;
+            color: #6f6f6f;
+            font-size: 11px;
+            font-weight: 400;
         }
 
         .main-container {
-            padding: 13px;
+            display: flex;
+            flex-direction: column;
             flex-grow: 1;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+            box-sizing: border-box;
+            padding: 10px 14px 14px;
             overflow: hidden;
-            margin-top: 25px;
         }
 
         .actions {
@@ -213,6 +219,7 @@ content=r"""
             display: flex;
             align-items: center;
             background-color: #303030;
+            border: 1px solid #3d3d3d;
             border-radius: 6px;
             padding: 10px;
             width: 20px;
@@ -221,7 +228,8 @@ content=r"""
             box-shadow: inset 0 1px 2px 0 rgba(255, 255, 255, 0.08);
             overflow: hidden;
             white-space: nowrap;
-            transition: width 0.2s ease-in-out;
+            interpolate-size: allow-keywords;
+            transition: width 0.2s ease-in-out, background-color 0.15s ease;
         }
 
         .action-buttons > div > span {
@@ -237,107 +245,201 @@ content=r"""
             opacity: 1;
         }
 
-        .action-buttons > div > svg {
+        .action-buttons > div > img, .action-buttons > div > svg {
             width: 20px;
             height: 20px;
+            flex-shrink: 0;
         }
 
         .action-buttons > div:hover {
             background-color: #363636;
-            width: 93px;
+            width: fit-content;
         }
 
-        .tabs-wrapper, .tabs-gradient-wrapper {
+        .action-buttons > div:active {
+            background-color: #454545;
+        }
+
+        .tabs-wrapper {
             display: flex;
             align-items: center;
             position: relative;
-            justify-content: space-between;
+            gap: 4px;
             width: 100%;
             max-width: 100%;
-            height: auto;
+            height: 30px;
+            flex: none;
+            margin-top: 10px;
+            overflow: hidden;
+            overflow-anchor: none;
+        }
+
+        .tabs-gradient-wrapper {
+            display: flex;
+            align-items: center;
+            flex: 1;
+            min-width: 0;
+            height: 100%;
             overflow: hidden;
         }
 
-        .tabs-gradient-wrapper::after {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: linear-gradient(to right, #242424 -20px, rgba(0, 0, 0, 0) 40px, rgba(0, 0, 0, 0) calc(100% - 80px), #242424);
-            pointer-events: none;
-        }
         .tabs-container {
             display: flex;
-            width: calc(100% - 10px); 
+            width: 100%;
             align-items: center;
-            gap: 6px;
-            margin-top: 8px;
+            gap: 4px;
+            height: 100%;
             overflow-y: hidden;
-            overflow-x: scroll;
+            overflow-x: auto;
             position: relative;
+            scrollbar-width: none;
+            overflow-anchor: none;
+        }
+
+        .tabs-container::-webkit-scrollbar {
+            display: none;
         }
 
         .tab {
+            position: relative;
             display: flex;
             align-items: center;
-            background-color: #303030;
-            padding: 10px;
-            border-radius: 7px;
-            gap: 4px;
-            font-size: 12px;
-            font-weight: 600;
-            white-space: nowrap;
-            justify-content: space-between;
-            box-shadow: inset 0 1px 2px 0 rgba(255, 255, 255, 0.08);
-            animation: fadeInSlideUp 0.2s ease;
-        }
-
-        .tab > svg {
-            width: 16px;
-            height: 16px;
+            gap: 7px;
+            height: 29px;
+            min-width: 0;
+            max-width: 190px;
+            padding: 0 7px 0 10px;
+            box-sizing: border-box;
             flex: none;
-        }
-
-        .tab > svg.close-tab {
-            margin-left: auto;
-            width: 12px;
-            height: 12px;
+            background-color: transparent;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            color: #9c9c9c;
+            font-size: 12px;
+            font-weight: 500;
+            white-space: nowrap;
+            user-select: none;
             cursor: pointer;
+            transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
         }
 
         .tab:hover {
-            background-color: #363636;
+            background-color: #2b2b2b;
+            color: #d6d6d6;
         }
+
         .tab.active {
-            border: 1px solid #ffffff;
-            background-color: #3b3b3b;
+            background-color: #323232;
+            border-color: #464646;
+            color: #f2f2f2;
+            box-shadow: none;
+        }
+
+        .tab > img, .tab > svg:not(.close-tab) {
+            width: 13px;
+            height: 13px;
+            flex: none;
+            opacity: 0.45;
+        }
+
+        .tab.active > img, .tab.active > svg:not(.close-tab) {
+            opacity: 0.8;
+        }
+
+        .tab > span {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .tab > svg.close-tab {
+            width: 18px;
+            height: 18px;
+            padding: 4px;
+            box-sizing: border-box;
+            margin-left: 1px;
+            flex: none;
+            border-radius: 4px;
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+        }
+
+        .tab:hover > svg.close-tab,
+        .tab.active > svg.close-tab {
+            opacity: 0.5;
+        }
+
+        .tab > svg.close-tab:hover {
+            opacity: 1;
+            background-color: #464646;
+            color: #ffffff;
+        }
+
+        .tab.unsaved::after {
+            content: '';
+            position: absolute;
+            right: 14px;
+            top: 50%;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #cfcfcf;
+            transform: translateY(-50%);
+            pointer-events: none;
+            transition: opacity 0.12s ease;
+        }
+
+        .tab.unsaved > svg.close-tab {
+            opacity: 0;
+        }
+
+        .tab.unsaved:hover::after {
+            opacity: 0;
+        }
+
+        .tab.unsaved:hover > svg.close-tab {
+            opacity: 0.6;
+        }
+
+        .tab.unsaved > svg.close-tab:hover {
+            opacity: 1;
         }
 
         .editor-container {
-            overflow: hidden;
-            border-radius: 10px;
-            border: 1px solid rgb(65, 63, 63);
-            margin-top: 10px;
-            height: 100%;
-            max-height: calc(100% - 106px);
+            flex: 1;
+            min-height: 0;
             width: 100%;
+            margin-top: 8px;
+            overflow: hidden;
+            border-radius: 8px;
+            border: 1px solid #383838;
+            background-color: #292929;
+            box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02), 0 8px 20px rgba(0, 0, 0, 0.14);
         }
 
         #newTab {
-            padding: 12px;
-            background-color: #303030;
-            border-radius: 7px;
+            width: 30px;
+            height: 30px;
+            padding: 7px;
+            box-sizing: border-box;
+            flex: none;
+            background-color: transparent;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            color: #8f8f8f;
             cursor: pointer;
-            width: 17px;
-            height: 17px;
-            margin-top: 5px;
-            box-shadow: inset 0 1px 2px 0 rgba(255, 255, 255, 0.08);
+            transition: background-color 0.12s ease, color 0.12s ease;
         }
 
         #newTab:hover {
-            background-color: #363636;
+            background-color: #2f2f2f;
+            color: #e8e8e8;
+        }
+
+        #newTab:active {
+            background-color: #383838;
         }
 
         .drag {
@@ -349,12 +451,8 @@ content=r"""
             width: 100%;
             height: 30px;
             border-bottom: 1px solid #454545;
-        }
-
-        .drag-icon {
-            width: 14px;
-            height: 14px;
-            margin-left: 10px;
+            user-select: none;
+            touch-action: none;
         }
 
         .left-drag-bar {
@@ -362,54 +460,79 @@ content=r"""
             align-items: center;
             gap: 8px;
             font-size: 8px;
+            padding-left: 12px;
         }
 
         .left-drag-bar > span {
             font-size: 9px;
         }
         .top-island {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
             display: flex;
             align-items: center;
+            height: 100%;
             gap: 7px;
             justify-content: center;
-            flex-grow: 1;
+            flex-grow: 0;
         }
+        .top-navigation {
+            position: relative;
+            display: flex;
+            gap: 7px;
+            height: 100%;
+            flex: none;
+        }
+
         .icon-container {
+            display: flex;
+            justify-content: center;
             align-items: center;
             border-radius: 6px;
             padding: 5px;
-            width: 15px;
-            height: 15px;
+            width: 25px;
+            height: 100%;
+            box-sizing: border-box;
             cursor: pointer;
-            overflow: hidden;
+            overflow: visible;
             white-space: nowrap;
             position: relative;
-            transition: all 0.3s ease;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
 
-        .icon-container > svg {
+        .icon-container > img, .icon-container > svg {
             width: 15px;
             height: 15px;
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            transition: width 0.3s ease;
+            flex: none;
+            opacity: 0.75;
+            transition: opacity 0.12s ease;
         }
 
-        .icon-container:hover svg {
-            width: 17px;
-            height: 17px;
-            transform-origin: center;
+        .icon-container:hover img, .icon-container:hover svg {
+            opacity: 1;
         }
 
-        .underline {
+        .top-navigation::after {
+            content: '';
             position: absolute;
             bottom: 0;
+            left: 0;
+            width: 25px;
             height: 2px;
             background-color: white;
-            width: 16px;
-            transition: left 0.3s ease, width 0.3s ease;
+            pointer-events: none;
+            transform: translateX(0);
+            transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        .top-navigation:has(> .icon-container:nth-child(2).active)::after {
+            transform: translateX(32px);
+        }
+
+        .top-navigation:has(> .icon-container:nth-child(3).active)::after {
+            transform: translateX(64px);
         }
 
         .buttons {
@@ -418,16 +541,18 @@ content=r"""
             gap: 1px;
             width: 80px;
             height: 100%;
+            margin-left: auto;
         }
         
-        #close > svg, #minimize > svg {
-            width: 12px;
-            height: 12px;
+        #close > img, #close > svg, #minimize > img, #minimize > svg {
+            width: 11px;
+            height: 11px;
             margin: 0 5px;
             background-color: transparent;
-            color: white;
+            color: #b0b0b0;
             border: none;
             cursor: pointer;
+            transition: color 0.15s ease;
         }
 
         #close, #minimize {
@@ -440,10 +565,13 @@ content=r"""
 
         #close:hover, #minimize:hover {
             background-color: #3a3a3a;
-            color: white;
         }
 
-        #attach > svg {
+        #close:hover > svg, #minimize:hover > svg {
+            color: #ffffff;
+        }
+
+        #attach > img, #attach > svg {
             width: 20px;
             height: 20px;
         }
@@ -503,7 +631,7 @@ content=r"""
         }
 
         .status-label {
-            min-width: 76px;
+            white-space: nowrap;
         }
 
         .holder {
@@ -522,417 +650,898 @@ content=r"""
 
         .file-name-input {
             outline: none;
-            border: 1px solid #585858;
-            color: white;
-            border: 4px;
-            background-color: #414141;;
+            border: 1px solid #4a4a4a;
+            border-radius: 4px;
+            padding: 2px 6px;
+            width: 110px;
+            color: #f0f0f0;
+            background-color: #303030;
+            font-family: inherit;
+            font-size: 12px;
+            min-width: 0;
+            flex: 1;
         }
 
         .notification {
             position: fixed;
-            z-index: 9999999999999;
-            bottom: -100px;
+            z-index: 999999;
             left: 50%;
-            transform: translateX(-50%) scale(0);
-            background-color: #303030;
-            color: #e2e2e2;
-            padding: 20px 30px;
-            border-radius: 50%;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
-            box-shadow: inset 0 1px 2px 0 rgba(255, 255, 255, 0.08);
-            transition: all 0.2s ease;
-            width: 0;
-            height: 0;
-            overflow: hidden;
-            text-align: center;
+            bottom: 16px;
+            box-sizing: border-box;
+            width: max-content;
+            max-width: min(440px, calc(100vw - 32px));
+            padding: 9px 12px;
+            background-color: #2d2d2d;
+            border: 1px solid #3e3e3e;
+            border-radius: 6px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+            color: #d8d8d8;
+            font-size: 12px;
+            font-weight: 400;
+            line-height: 1.5;
+            text-align: left;
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-50%, 4px);
+            will-change: transform, opacity;
         }
 
-        .notification-title {
-            color: #ffffff;
-            font-size: 14px;
-            margin-bottom: 5px;
-            font-weight: bold;
-            opacity: 0;
-            transform: translateY(-10px);
-            transition: opacity 0.3s ease, transform 0.3s ease;
-            transition-delay: 0.8s;
+        .file-context-menu {
+            position: fixed;
+            z-index: 1000000;
+            min-width: 190px;
+            max-width: calc(100vw - 16px);
+            max-height: calc(100vh - 16px);
+            overflow-y: auto;
+            padding: 4px;
+            box-sizing: border-box;
+            border: 1px solid #414141;
+            border-radius: 6px;
+            background-color: #292929;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+        }
+
+        .context-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            width: 100%;
+            padding: 7px 9px;
+            border: 0;
+            border-radius: 3px;
+            background: transparent;
+            color: #d6d6d6;
+            font: 12px "Inter", sans-serif;
+            text-align: left;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .context-item:hover:not(:disabled), .context-item:focus-visible {
+            background-color: #3a3a3a;
+            outline: none;
+        }
+
+        .context-item:disabled {
+            color: #727272;
+            cursor: default;
+        }
+
+        .context-item.danger {
+            color: #e38a8a;
+        }
+
+        .context-shortcut {
+            color: #909090;
+            font-size: 11px;
+        }
+
+        .context-separator {
+            height: 1px;
+            margin: 4px 5px;
+            background-color: #3b3b3b;
+        }
+
+        .file-confirm-dialog {
+            width: 350px;
+            max-width: calc(100vw - 32px);
+            max-height: calc(100vh - 32px);
+            box-sizing: border-box;
+            overflow: auto;
+            padding: 0;
+            border: 1px solid #454545;
+            border-radius: 8px;
+            background-color: #2c2c2c;
+            color: #e2e2e2;
+            font: 12px "Inter", sans-serif;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+        }
+
+        .file-confirm-dialog::backdrop {
+            background: rgba(0, 0, 0, 0.4);
+        }
+
+        .file-confirm-body {
+            padding: 18px 20px;
+        }
+
+        .file-confirm-title {
+            margin: 0 0 8px;
+            font-size: 13px;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .file-confirm-description {
+            margin: 0;
+            color: #a8a8a8;
+            line-height: 1.5;
+        }
+
+        .file-confirm-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            padding: 12px 20px;
+            border-top: 1px solid #3a3a3a;
+        }
+
+        .file-confirm-actions button {
+            padding: 7px 12px;
+            border: 1px solid #494949;
+            border-radius: 4px;
+            background: #353535;
+            color: #e2e2e2;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .file-confirm-actions button:hover {
+            background: #414141;
+        }
+
+        .file-confirm-actions button:focus-visible {
+            outline: 1px solid #aaa;
+            outline-offset: 2px;
+        }
+
+        .file-confirm-actions .file-confirm-delete, .file-confirm-actions .file-confirm-overwrite {
+            border-color: #a64a4a;
+            background: #903b3b;
+            color: #fff;
+        }
+
+        .file-confirm-actions .file-confirm-delete:hover, .file-confirm-actions .file-confirm-overwrite:hover {
+            background: #a34444;
+        }
+
+        .file-confirm-actions .file-confirm-save, .file-confirm-actions .file-confirm-unique {
+            border-color: #d6d6d6;
+            background: #d6d6d6;
+            color: #202020;
+        }
+
+        .file-confirm-actions .file-confirm-save:hover, .file-confirm-actions .file-confirm-unique:hover {
+            background: #ededed;
         }
 
         .notification-message {
-            color: #d9d9d9;
-            font-size: 12px;
-            opacity: 0;
-            transform: translateY(-10px);
-            transition: opacity 0.3s ease, transform 0.3s ease;
-            transition-delay: 0.95s;
-        }
-
-        .notification.show .notification-title, .notification.show .notification-message {
-            opacity: 1;
-            transform: translateY(0);
+            color: inherit;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
         }
 
         .notification.show {
-            animation: showNotification 0.8s forwards;
+            animation: notifyIn 0.14s ease-out both;
         }
 
-        .notification.hide .notification-title,
-        .notification.hide .notification-message {
-            opacity: 0;
-            transform: translateY(-10px);
-            transition: opacity 0.3s ease, transform 0.3s ease;
+        .notification.hide {
+            animation: notifyOut 0.12s ease-in both;
         }
-        .loading {
-            background: orange;
-            animation: pulse 1.5s infinite ease-in-out;
+
+        @keyframes notifyIn {
+            from {
+                opacity: 0;
+                transform: translate(-50%, 4px);
+            }
+            to {
+                opacity: 1;
+                transform: translate(-50%, 0);
+            }
+        }
+
+        @keyframes notifyOut {
+            0% {
+                opacity: 1;
+                transform: translate(-50%, 0);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(-50%, 4px);
+            }
         }
 
         .files-container-wrapper.collapsed {
             max-height: 0;
+            padding-top: 0;
+            padding-bottom: 0;
         }
 
         .collapse-icon {
-            transition: transform 0.3s ease-in-out;
+            transition: transform 0.16s ease-out;
         }
 
         .rotated {
-            transform: rotate(180deg);
+            transform: rotate(90deg);
         }
 
-        @keyframes pulse {
-            0%, 100% {
-                box-shadow: 0 0 0 0 rgba(255, 165, 0, 0.4);
-            }
-            50% {
-                box-shadow: 0 0 0 10px rgba(255, 165, 0, 0);
-            }
+        .main-background, .settings-background, .hub-background {
+            position: absolute;
+            inset: 30px 0 0;
+            contain: layout;
         }
 
-        @keyframes showNotification {
-            0% {
-                bottom: 10px;
-                width: 0;
-                height: 0;
-                border-radius: 50%;
-                transform: translateX(-50%) scale(0);
-            }
-            50% {
-                bottom: 20px;
-                width: 30px;
-                height: 30px;
-                border-radius: 50%;
-                transform: translateX(-50%) scale(1);
-            }
-            100% {
-                bottom: 30px;
-                width: 300px;
-                height: auto;
-                border-radius: 9px;
-                transform: translateX(-50%) scale(1);
-            }
-        }
-        @keyframes hideNotification {
-            0% {
-                bottom: 30px;
-                width: 300px;
-                height: auto;
-                border-radius: 9px;
-                transform: translateX(-50%) scale(1);
-            }
-            50% {
-                bottom: 20px;
-                width: 30px;
-                height: 30px;
-                border-radius: 50%;
-                transform: translateX(-50%) scale(1);
-            }
-            100% {
-                bottom: -100px;
-                width: 0;
-                height: 0;
-                border-radius: 50%;
-                transform: translateX(-50%) scale(0);
-            }
-        }
-        @keyframes slideFadeIn {
-            from {
-                transform: translate(-50%, -50%) translateY(20px) translateZ(0);
-            }
-            to {
-                transform: translate(-50%, -50%) translateY(0) translateZ(0);
-            }
-        }
-
-        @keyframes slideFadeOut {
-            from {
-                transform: translate(-50%, -50%) translateY(0) translateZ(0);
-            }
-            to {
-                transform: translate(-50%, -50%) translateY(20px) translateZ(0);
-            }
-        }
-
-        @keyframes lightScan {
-            0%, 100% { background-position: -100% 0; }
-            50% { background-position: 100% 0; }
-        }
-
-
-        @keyframes fadeInSlideUp {
-            from {
-                opacity: 0;
-                transform: translateY(-20px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        svg.lucide {
-            flex: none;
-            display: inline-block;
-            vertical-align: middle;
-        }
-
-        .loadingFade {
-            border-radius: 8px;
-            background: linear-gradient(to right, #242424 10%, #2d2d2d 50%, #242424 90%);
-            background-size: 200% 100%;
-            animation: lightScan 2s infinite;
-            color: transparent;
-        }
-
-        .loadingFade > :not(svg) {
+        .view-inactive {
             visibility: hidden;
+            pointer-events: none;
         }
 
         .main-background {
             display: flex;
             flex-grow: 1;
+            min-width: 0;
+            box-sizing: border-box;
             overflow: hidden;
         }
 
         .settings-background {
-            display: none;
-            margin-top: 30px;
-            width: 100%;
-            height: 100%;
+            display: flex;
             background-color: #242424;
             -webkit-font-smoothing: antialiased;
             -moz-osx-font-smoothing: grayscale; 
-            transition: opacity 0.3s ease, transform 0.3s ease;
         }
         
-        .settings-container {
-            display: flex;
-            height: 100%;
+        .settings-page {
             width: 100%;
+            max-width: 760px;
+            height: 100%;
+            margin: 0 auto;
+            box-sizing: border-box;
+            padding: 20px 24px 28px;
+            overflow-x: hidden;
+            overflow-y: auto;
         }
 
-        .settings-left {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            flex: 0 0 200px;
-            padding: 17px;
-            
-        }
-
-        .settings-category {
+        .settings-page-header {
             display: flex;
             align-items: center;
-            gap: 8px;
-            background-color: #2c2c2c;
-            border-radius: 7px;
-            padding: 10px 10px;
-            width: 200px;
-            border: 1px solid #413f3f;
-            cursor: pointer;
-            color: #c0c0c0;
+            justify-content: space-between;
+            margin-bottom: 20px;
         }
 
-        .settings-category:hover {
-            background-color: #333333;
-            border: 1px solid #525252;
-            color: #cecece;
+        .settings-page-title {
+            margin: 0;
+            color: #eeeeee;
+            font-size: 17px;
+            font-weight: 600;
         }
 
-        .settings-category > span {
-            font-size: 14px;
+        .settings-section {
+            margin-bottom: 20px;
         }
 
-        .settings-category > svg {
-            width: 17px;
-            height: 17px;
+        .settings-section-title {
+            margin: 0 0 8px 2px;
+            color: #9d9d9d;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
         }
 
-        .settings-category.active {
-            border: 1px solid #616161;
-            background-color: #3a3a3a;
-            color: #ffffff;
-        }
-
-        #settings-close {
-            cursor: pointer;
-        }
-
-        .settings-main-wrapper {
-            position: relative;
-            height: 100%;
-            width: 100%;
-            max-height: calc(100% - 96px);
-            margin-top: 17px;
-            margin-right: 17px;
-            border-radius: 7px;
+        .settings-card {
             overflow: hidden;
-            border: 1px solid #413f3f;
-            padding-bottom: 20px;
+            border: 1px solid #383838;
+            border-radius: 8px;
+            background-color: #2b2b2b;
         }
-
-        .settings-main {
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-            flex: 1;
-            background-color: #2c2c2c;
-            padding: 17px;
-            height: 100%;
-            overflow: hidden;
-            overflow-y: scroll;
-        }
-
-        .gradient-overlay {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            height: 100%;
-            background: linear-gradient(to bottom, #2c2c2c -1%, transparent 5%, transparent 95%, #2c2c2c 100%);
-            pointer-events: none;
-        }
-
-        .settings-main::-webkit-scrollbar-thumb {
-            background-color: #424242;
-        }
-
-        .setting-header {
-            display: flex;
-            gap: 6px;
-            margin-left: -2px;
-            background-color: #424242;
-            border: 1px solid #6d6d6d;
-            border-radius: 5px;
-            width: 100%;
-            max-width: calc(100% - 20px);
-            height: 20px;
-            padding: 5px 10px;
-            align-items: center;
-        }
-
-        .setting-header > svg {
-            width: 14px;
-            height: 14px;
-        }
-        
-        .setting-header > span {
-            font-size: 13px;
-        }
-
 
         .setting-option {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 20px;
+            padding: 13px 15px;
+            border-bottom: 1px solid #353535;
+        }
+
+        .setting-option:last-child {
+            border-bottom: 0;
         }
 
         .setting-option-info {
             display: flex;
             flex-direction: column;
+            gap: 4px;
+            min-width: 0;
         }
 
         .settings-title {
-            display: block;
+            color: #e4e4e4;
             font-size: 13px;
-            font-weight: 400;
-            color: #cecece;
+            font-weight: 500;
+            line-height: 1.3;
         }
 
         .settings-description {
-            display: block;
-            font-size: 9px;
-            font-weight: 500;
-            color: #8b8888;
-            margin-top: 3px;
+            color: #969696;
+            font-size: 11px;
+            font-weight: 400;
+            line-height: 1.4;
         }
 
         .settings-option-button-1 {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            height: 25px;
-            border-radius: 4px;
-            padding: 12px;
-            color: #d8d8d8;
-            font-weight: 500;
+            justify-content: center;
+            flex: none;
+            height: 28px;
+            padding: 0 12px;
+            border: 1px solid #4c4c4c;
+            border-radius: 5px;
+            background-color: #383838;
+            color: #e2e2e2;
+            font-family: inherit;
             font-size: 11px;
-            background-color: #424242;
-            border: 1px solid #6d6d6d;
+            font-weight: 500;
             cursor: pointer;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+
+        .settings-option-button-1:hover {
+            background-color: #454545;
+            border-color: #626262;
+        }
+
+        .settings-option-button-1:active {
+            background-color: #313131;
         }
 
         .settings-option-button-2 {
-            width: 25px;
-            height: 25px;
-            border-radius: 4px;
-            background-color: #424242;
-            border: 1px solid #6d6d6d;
+            position: relative;
+            flex: none;
+            width: 34px;
+            height: 20px;
+            padding: 0;
+            border: 1px solid #595959;
+            border-radius: 999px;
+            background-color: #3d3d3d;
             cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .settings-option-button-2::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background-color: #bdbdbd;
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+
+        .settings-option-button-2:hover {
+            border-color: #727272;
+        }
+
+        .settings-option-button-2.on {
+            background-color: #3f9162;
+            border-color: #50a974;
+        }
+
+        .settings-option-button-2.on:hover {
+            background-color: #48a16d;
+            border-color: #5db886;
+        }
+
+        .settings-option-button-2.on::after {
+            background-color: #ffffff;
+            transform: translateX(14px);
         }
 
         .settings-option-slider {
             display: flex;
             align-items: center;
+            flex: none;
             gap: 10px;
         }
 
         .settings-option-button-3 {
             -webkit-appearance: none;
-            width: 60px;
-            height: 5px;
-            background: #424242;
-            outline: none;
-            opacity: 0.7;
-            -webkit-transition: .2s;
-            transition: opacity .2s;
-            cursor: pointer;
+            appearance: none;
+            width: 120px;
+            height: 4px;
             border-radius: 4px;
+            background: #464646;
+            outline: none;
+            cursor: pointer;
         }
 
         .settings-option-button-3::-webkit-slider-thumb {
             -webkit-appearance: none;
             appearance: none;
-            width: 10px;
-            height: 10px;
+            width: 12px;
+            height: 12px;
             border-radius: 50%;
-            background: #6d6d6d;
+            background: #d2d2d2;
             cursor: pointer;
-        }
-
-        .slider-value {
-            color: #d8d8d8;
-            font-weight: 500;
-            font-size: 11px;
-        }
-
-        .settings-option-button-1:hover, .settings-option-button-2:hover {
-            background-color: #4e4e4e;
-            border: 1px solid #7a7a7a;
+            transition: background-color 0.12s ease;
         }
 
         .settings-option-button-3::-webkit-slider-thumb:hover {
-            background-color: #8a8a8a;
+            background: #ffffff;
         }
-    
+
+        .slider-value {
+            min-width: 30px;
+            color: #d8d8d8;
+            font-size: 11px;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+        }
+
+        .hub-background {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-sizing: border-box;
+            padding: 14px 16px 12px;
+            background-color: #242424;
+        }
+
+        .hub-toolbar {
+            display: flex;
+            align-items: center;
+            flex: none;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .ui-dropdown {
+            position: relative;
+            flex: none;
+            z-index: 1;
+        }
+
+        .ui-dropdown.open {
+            z-index: 6000;
+        }
+
+        #hubProviderDropdown, #hubSortDropdown {
+            width: auto;
+        }
+
+        .ui-dropdown-trigger {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 5px;
+            width: auto;
+            height: 31px;
+            padding: 0 10px;
+            box-sizing: border-box;
+            border: 1px solid #3d3d3d;
+            border-radius: 6px;
+            background-color: #2b2b2b;
+            color: #e6e6e6;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            outline: none;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+
+        .ui-dropdown-trigger:hover {
+            background-color: #323232;
+            border-color: #525252;
+        }
+
+        .ui-dropdown.open .ui-dropdown-trigger,
+        .ui-dropdown-trigger:focus-visible {
+            background-color: #323232;
+            border-color: #6a6a6a;
+        }
+
+        .ui-dropdown-label {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .ui-dropdown-chevron {
+            margin-left: 0;
+            width: 12px;
+            height: 13px;
+            flex: none;
+            color: #b5b5b5;
+            transform: rotate(0deg);
+            transform-origin: center;
+            transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.12s ease;
+        }
+
+        .ui-dropdown.open .ui-dropdown-chevron {
+            color: #ffffff;
+            transform: rotate(90deg);
+        }
+
+        .ui-dropdown-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            z-index: 6000;
+            width: max-content;
+            min-width: 100%;
+            max-width: 240px;
+            max-height: 240px;
+            margin: 0;
+            padding: 4px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            border: 1px solid #434343;
+            border-radius: 7px;
+            background-color: #2b2b2b;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-5px) scale(0.98);
+            transform-origin: top center;
+            pointer-events: none;
+            transition: opacity 0.13s ease, transform 0.17s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.17s;
+        }
+
+        .ui-dropdown.align-right .ui-dropdown-menu {
+            right: 0;
+            left: auto;
+            transform-origin: top right;
+        }
+
+        .ui-dropdown.open .ui-dropdown-menu {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0) scale(1);
+            pointer-events: auto;
+            transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0s;
+        }
+
+        .ui-dropdown-option {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            padding: 7px 10px;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: #cfcfcf;
+            font-family: inherit;
+            font-size: 12px;
+            text-align: left;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background-color 0.1s ease, color 0.1s ease;
+        }
+
+        .ui-dropdown-option.selected {
+            background-color: #404040;
+            color: #ffffff;
+            font-weight: 500;
+        }
+
+        .ui-dropdown-option:hover,
+        .ui-dropdown-option.highlighted {
+            background-color: #383838;
+            color: #ffffff;
+        }
+
+        .hub-search {
+            flex: 1;
+            min-width: 140px;
+            height: 31px;
+            padding: 0 11px;
+            box-sizing: border-box;
+            border: 1px solid #3d3d3d;
+            border-radius: 6px;
+            background-color: #2b2b2b;
+            color: #e8e8e8;
+            font-family: inherit;
+            font-size: 12px;
+            outline: none;
+        }
+
+        .hub-search::placeholder {
+            color: #7d7d7d;
+        }
+
+        .hub-search:focus {
+            border-color: #5c5c5c;
+        }
+
+        .hub-action-btn {
+            height: 31px;
+            flex: none;
+            padding: 0 12px;
+            border: 1px solid #474747;
+            border-radius: 6px;
+            background-color: #383838;
+            color: #e6e6e6;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+
+        .hub-action-btn:hover:not(:disabled) {
+            background-color: #464646;
+            border-color: #5e5e5e;
+        }
+
+        .hub-action-btn:disabled {
+            opacity: 0.55;
+            cursor: default;
+        }
+
+        .hub-action-btn[hidden] {
+            display: none;
+        }
+
+        .hub-grid.loading {
+            opacity: 0.55;
+            pointer-events: none;
+        }
+
+        .hub-grid {
+            transition: opacity 0.12s ease;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            grid-auto-rows: 296px;
+            align-content: start;
+            flex: 1;
+            min-height: 0;
+            gap: 12px;
+            padding-right: 4px;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        .hub-status-box {
+            display: flex;
+            grid-column: 1 / -1;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 42px 20px;
+            color: #8f8f8f;
+            font-size: 12px;
+            text-align: center;
+        }
+
+        .hub-card {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            min-width: 0;
+            overflow: hidden;
+            border: 1px solid #383838;
+            border-radius: 8px;
+            background-color: #2b2b2b;
+            transition: border-color 0.12s ease;
+        }
+
+        .hub-card:hover {
+            border-color: #4d4d4d;
+        }
+
+        .hub-card-media {
+            position: relative;
+            width: 100%;
+            height: 124px;
+            flex: none;
+            overflow: hidden;
+            background-color: #232323;
+        }
+
+        .hub-card-media img {
+            position: relative;
+            z-index: 1;
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .hub-card-fallback {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #525252;
+        }
+
+        .hub-card-fallback svg {
+            width: 28px;
+            height: 28px;
+        }
+
+        .hub-card-body {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+            flex-direction: column;
+            gap: 6px;
+            padding: 10px 12px 11px;
+        }
+
+        .hub-card-title {
+            display: -webkit-box;
+            height: 32px;
+            flex: none;
+            overflow: hidden;
+            color: #eaeaea;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 16px;
+            overflow-wrap: anywhere;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+        }
+
+        .hub-card-tags {
+            display: flex;
+            flex: none;
+            flex-wrap: nowrap;
+            height: 19px;
+            overflow: hidden;
+            gap: 4px;
+        }
+
+        .hub-tag {
+            flex: none;
+            max-width: 46%;
+            padding: 2px 6px;
+            overflow: hidden;
+            border-radius: 4px;
+            background-color: #363636;
+            color: #bdbdbd;
+            font-size: 10px;
+            line-height: 1.3;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .hub-tag.key {
+            background-color: #3a352b;
+            color: #d8c28a;
+        }
+
+        .hub-card-desc {
+            display: -webkit-box;
+            height: 48px;
+            flex: none;
+            overflow: hidden;
+            color: #9d9d9d;
+            font-size: 11px;
+            line-height: 16px;
+            overflow-wrap: anywhere;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 3;
+        }
+
+        .hub-card-actions {
+            display: flex;
+            flex: none;
+            gap: 6px;
+            margin-top: auto;
+            padding-top: 0;
+        }
+
+        .hub-card-btn {
+            flex: 1;
+            height: 28px;
+            border: 1px solid #4a4a4a;
+            border-radius: 5px;
+            background-color: #383838;
+            color: #e2e2e2;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+
+        .hub-card-btn:hover:not(:disabled) {
+            background-color: #474747;
+            border-color: #626262;
+        }
+
+        .hub-card-btn.primary {
+            background-color: #464646;
+            border-color: #5f5f5f;
+            color: #ffffff;
+        }
+
+        .hub-card-btn.primary:hover:not(:disabled) {
+            background-color: #545454;
+            border-color: #7a7a7a;
+        }
+
+        .hub-card-btn:disabled {
+            opacity: 0.55;
+            cursor: default;
+        }
+
+        .hub-pagination {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex: none;
+            gap: 5px;
+            min-height: 30px;
+        }
+
+        .hub-pagination[hidden] {
+            display: none;
+        }
+
+        .hub-page-numbers {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .hub-page-btn {
+            height: 28px;
+            min-width: 28px;
+            padding: 0 8px;
+            border: 1px solid #3d3d3d;
+            border-radius: 5px;
+            background-color: #2b2b2b;
+            color: #cfcfcf;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+
+        .hub-page-btn:hover:not(:disabled):not(.active) {
+            background-color: #383838;
+            border-color: #565656;
+        }
+
+        .hub-page-btn.active {
+            background-color: #404040;
+            border-color: #6a6a6a;
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .hub-page-btn:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+
+        .hub-page-ellipsis {
+            padding: 0 2px;
+            color: #7c7c7c;
+            font-size: 12px;
+        }
 
         .left-container-handle {
             position: absolute;
@@ -975,171 +1584,139 @@ content=r"""
     <div id="right-handle" class="handle"></div>
     <div id="top-handle" class="handle"></div>
     <div id="bottom-handle" class="handle"></div>
-    <div class="drag pywebview-drag-region">
+    <div class="drag">
         <div class="left-drag-bar">
-            <svg class="lucide lucide-zap drag-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></svg>
+            
             <h2>BETTER INCOGNITO</h2>
             <div class="seperator"></div>
             <span> v3</span>
         </div>
         <div class="top-island">
-            <div class="loadingFade icon-container"><svg class="lucide lucide-code-xml" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="editor"><path d="m18 16 4-4-4-4"/> <path d="m6 8-4 4 4 4"/> <path d="m14.5 4-5 16"/></svg></div>
-            <div class="loadingFade icon-container"><svg class="lucide lucide-settings" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="settings"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/> <circle cx="12" cy="12" r="3"/></svg></div>
-            <div class="underline loadingFade"></div>
+            <div class="top-navigation">
+            <div class="icon-container" title="Editor" aria-label="Editor"><svg draggable="false" id="editor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6"/><path d="m16 6 6 6-6 6"/></svg></div>
+            <div class="icon-container" title="Cloud Scripts" aria-label="Cloud Scripts"><svg draggable="false" id="cloudHub" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></div>
+            <div class="icon-container" title="Settings" aria-label="Settings"><svg draggable="false" id="settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></div>
+            </div>
         </div>
         <div class="buttons">
-            <div id="minimize"><svg class="lucide lucide-minus" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M5 12h14"/></svg></div>
-            <div id="close"><svg class="lucide lucide-x" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg></div>
+            <div id="minimize"><svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></div>
+            <div id="close"><svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></div>
         </div>
     </div>
-    <div class="settings-background">
-        <div class="settings-container">
-            <div class="settings-left">
-                <div class="settings-category active">
-                    <svg class="lucide lucide-sliders-horizontal" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M10 5H3"/> <path d="M12 19H3"/> <path d="M14 3v4"/> <path d="M16 17v4"/> <path d="M21 12h-9"/> <path d="M21 19h-5"/> <path d="M21 5h-7"/> <path d="M8 10v4"/> <path d="M8 12H3"/></svg>
-                    <span>General</span>
-                </div>
-                <div class="settings-category">
-                    <svg class="lucide lucide-layout-dashboard" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><rect width="7" height="9" x="3" y="3" rx="1"/> <rect width="7" height="5" x="14" y="3" rx="1"/> <rect width="7" height="9" x="14" y="12" rx="1"/> <rect width="7" height="5" x="3" y="16" rx="1"/></svg>
-                    <span>Layout</span>
-                </div>
-                <div class="settings-category">
-                    <svg class="lucide lucide-square-pen" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/> <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
-                    <span>Editor</span>
-                </div>
-                <div class="settings-category">
-                    <svg class="lucide lucide-palette" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" style="margin-top: -2px;"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/> <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/> <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/> <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/> <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></svg>
-                    <span>Appearance</span>
-                </div>
+    <div class="settings-background view-inactive" inert aria-hidden="true">
+        <div class="settings-page">
+            <div class="settings-page-header">
+                <h2 class="settings-page-title">Settings</h2>
+                <button type="button" id="resetEditorSettings" class="settings-option-button-1">Reset to defaults</button>
             </div>
-            <div class="settings-main-wrapper">
-                <div class="settings-main">
-                    <div class="setting-header">
-                        <svg class="lucide lucide-sliders-horizontal" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M10 5H3"/> <path d="M12 19H3"/> <path d="M14 3v4"/> <path d="M16 17v4"/> <path d="M21 12h-9"/> <path d="M21 19h-5"/> <path d="M21 5h-7"/> <path d="M8 10v4"/> <path d="M8 12H3"/></svg>
-                        <span>General</span>
-                    </div>
-                    <div class="setting-option">
-                        <div class="settings-option-info">
-                            <span class="settings-title">Reset Settings</span>
-                            <span class="settings-description">Pressing this button will reset all settings back to defaul and close the application.</span>
-                        </div>
-                        <button class="settings-option-button-1">Reset</button>
-                    </div>
-                    <div class="setting-option">
-                        <div class="settings-option-info">
-                            <span class="settings-title">Show changelog</span>
-                            <span class="settings-description">Clicking this will show you the changelog for the lastest version.</span>
-                        </div>
-                        <button class="settings-option-button-1">Show</button>
-                    </div>
-                    <div class="setting-header">
-                        <svg class="lucide lucide-layout-dashboard" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><rect width="7" height="9" x="3" y="3" rx="1"/> <rect width="7" height="5" x="14" y="3" rx="1"/> <rect width="7" height="9" x="14" y="12" rx="1"/> <rect width="7" height="5" x="3" y="16" rx="1"/></svg>
-                        <span>Layout</span>
-                    </div>
+            <section class="settings-section">
+                <h3 class="settings-section-title">Window</h3>
+                <div class="settings-card">
                     <div class="setting-option">
                         <div class="settings-option-info">
                             <span class="settings-title">Top Most</span>
-                            <span class="settings-description">Pressing this button will keep the BetterIncognito V3 window on top of all other applications.</span>
+                            <span class="settings-description">Keep the BetterIncognito V3 window above other applications.</span>
                         </div>
-                        <button class="settings-option-button-2"></button>
+                        <button type="button" class="settings-option-button-2" data-action="topMost" aria-label="Top Most"></button>
                     </div>
                     <div class="setting-option">
                         <div class="settings-option-info">
                             <span class="settings-title">Lock Window Size</span>
-                            <span class="settings-description">Clicking this will lock the window to its current size.</span>
+                            <span class="settings-description">Prevent resizing the window from its edges and corners.</span>
                         </div>
-                        <button class="settings-option-button-2"></button>
+                        <button type="button" class="settings-option-button-2" data-action="lockSize" aria-label="Lock Window Size"></button>
                     </div>
                     <div class="setting-option">
                         <div class="settings-option-info">
                             <span class="settings-title">Reduce Animations</span>
-                            <span class="settings-description">Clicking this will disable UI animations.</span>
+                            <span class="settings-description">Minimize interface transition and entrance animations.</span>
                         </div>
-                        <button class="settings-option-button-2"></button>
+                        <button type="button" class="settings-option-button-2" data-action="reduceAnimations" aria-label="Reduce Animations"></button>
                     </div>
-                    <div class="setting-header">
-                        <svg class="lucide lucide-square-pen" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/> <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
-                        <span>Editor</span>
-                    </div>
+                </div>
+            </section>
+            <section class="settings-section">
+                <h3 class="settings-section-title">Editor</h3>
+                <div class="settings-card">
                     <div class="setting-option">
                         <div class="settings-option-info">
                             <span class="settings-title">Font Size</span>
-                            <span class="settings-description">Drag this slider to fine-tune you editor font size.</span>
+                            <span class="settings-description">Adjust the editor font size between 10px and 28px.</span>
                         </div>
                         <div class="settings-option-slider">
-                            <input type="range" class="settings-option-button-3" min="0" max="100" value="50">
-                            <span class="slider-value">12</span>
+                            <input type="range" id="fontSizeSlider" class="settings-option-button-3" min="10" max="28" step="1" value="14" aria-label="Font Size">
+                            <span class="slider-value">14px</span>
                         </div>
                     </div>
                     <div class="setting-option">
                         <div class="settings-option-info">
-                            <span class="settings-title">Lua Language Server</span>
-                            <span class="settings-description">Pressing this will enable/disable auto-completion and type hints.</span>
+                            <span class="settings-title">Auto-Completion</span>
+                            <span class="settings-description">Show inline code suggestions as you type.</span>
                         </div>
-                        <button class="settings-option-button-2"></button>
+                        <button type="button" class="settings-option-button-2" data-setting="luaSuggestions" aria-label="Auto-Completion"></button>
                     </div>
                     <div class="setting-option">
                         <div class="settings-option-info">
                             <span class="settings-title">Minimap</span>
-                            <span class="settings-description">Pressing this will enable/disable the editor minimap.</span>
+                            <span class="settings-description">Show the code overview minimap on the right side.</span>
                         </div>
-                        <button class="settings-option-button-2"></button>
+                        <button type="button" class="settings-option-button-2" data-setting="minimap" aria-label="Minimap"></button>
                     </div>
                     <div class="setting-option">
                         <div class="settings-option-info">
                             <span class="settings-title">Smooth Cursor</span>
-                            <span class="settings-description">Pressing this will enable/disable smooth cursor movement in the editor.</span>
+                            <span class="settings-description">Animate cursor movement between positions.</span>
                         </div>
-                        <button class="settings-option-button-2"></button>
+                        <button type="button" class="settings-option-button-2" data-setting="smoothCursor" aria-label="Smooth Cursor"></button>
                     </div>
                     <div class="setting-option">
                         <div class="settings-option-info">
                             <span class="settings-title">Smooth Scroll</span>
-                            <span class="settings-description">Pressing this will enable/disable smooth cursor scrolling in the editor.</span>
+                            <span class="settings-description">Animate scrolling instead of scrolling instantly.</span>
                         </div>
-                        <button class="settings-option-button-2"></button>
-                    </div>
-                    <div class="setting-header">
-                        <svg class="lucide lucide-palette" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/> <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/> <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/> <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/> <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></svg>
-                        <span>Appearance</span>
-                    </div>
-                    <div class="setting-option">
-                        <div class="settings-option-info">
-                            <span class="settings-title">Coming Soon</span>
-                            <span class="settings-description">Settings for Appearance are not yet here! Check back later.</span>
-                        </div>
-                        
+                        <button type="button" class="settings-option-button-2" data-setting="smoothScroll" aria-label="Smooth Scroll"></button>
                     </div>
                 </div>
-                <div class="gradient-overlay"></div>
-            </div>
+            </section>
         </div>
     </div>
 
-    <div class="main-background">
+    <div class="hub-background view-inactive" inert aria-hidden="true">
+        <div class="hub-toolbar">
+            <input type="text" id="hubSearch" class="hub-search" placeholder="Search scripts or games..." maxlength="80" aria-label="Search cloud scripts">
+            <div id="hubProviderDropdown" class="ui-dropdown"></div>
+            <div id="hubSortDropdown" class="ui-dropdown align-right"></div>
+        </div>
+        <div id="hubGrid" class="hub-grid"></div>
+        <div class="hub-pagination" id="hubPagination">
+            <button type="button" id="hubPrevPage" class="hub-page-btn hub-page-nav" aria-label="Previous page">Prev</button>
+            <div class="hub-page-numbers" id="hubPageNumbers"></div>
+            <button type="button" id="hubNextPage" class="hub-page-btn hub-page-nav" aria-label="Next page">Next</button>
+        </div>
+    </div>
+
+    <div class="main-background" aria-hidden="false">
         <div class="left-container loadingFade">
             <div class="left-container-handle"></div>
-            <div class="top-left-container">
-
-                <div class="filesystem-buttons loadingFade">
-                    <svg class="lucide lucide-file-plus loadingFade" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="newFile"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/> <path d="M14 2v5a1 1 0 0 0 1 1h5"/> <path d="M9 15h6"/> <path d="M12 18v-6"/></svg>
-                    <svg class="lucide lucide-save loadingFade" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="saveFile"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/> <path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg>
-                    <svg class="lucide lucide-save-all loadingFade" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="saveAll"><path d="M10 2v3a1 1 0 0 0 1 1h5"/> <path d="M18 18v-6a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6"/> <path d="M18 22H4a2 2 0 0 1-2-2V6"/> <path d="M8 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9.172a2 2 0 0 1 1.414.586l2.828 2.828A2 2 0 0 1 22 6.828V16a2 2 0 0 1-2.01 2z"/></svg>
-                    <div class="spacer"></div>
-                    <div class="undo-buttons">
-                        <svg class="lucide lucide-undo-2" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="undo"><path d="M9 14 4 9l5-5"/> <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
-                        <svg class="lucide lucide-redo-2" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="redo"><path d="m15 14 5-5-5-5"/> <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"/></svg>
+            <div class="bottom-left-container">
+                <div class="folder-section">
+                    <div class="folder-header" data-folder="scripts">
+                        <svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                        <span>Scripts</span>
+                        <svg class="folder-arrow collapse-icon rotated" draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </div>
+                    <div class="files-container-wrapper">
+                        <div class="files-container scripts-files loadingFade"></div>
                     </div>
                 </div>
-            </div>
-            <div class="bottom-left-container">
-                <div class="folder-header">
-                    <svg class="lucide lucide-folder" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="folder-icon"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
-                    <span >scripts</span>
-                    <svg class="lucide lucide-chevron-down folder-arrow collapse-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="folder-arrow"><path d="m6 9 6 6 6-6"/></svg>
-                </div>
-                <div class="files-container-wrapper">
-                    <div class="files-container loadingFade">
+                <div class="folder-section">
+                    <div class="folder-header" data-folder="workspace">
+                        <svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                        <span>Workspace</span>
+                        <svg class="folder-arrow collapse-icon rotated" draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                    </div>
+                    <div class="files-container-wrapper">
+                        <div class="files-container workspace-files loadingFade"></div>
                     </div>
                 </div>
             </div>
@@ -1147,14 +1724,14 @@ content=r"""
         <div class="main-container">
             <div class="actions">
                 <div class="action-buttons">
-                    <div id="execute" class="loadingFade"><svg class="lucide lucide-play" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg><span>Execute</span></div>
-                    <div id="clear" class="loadingFade"><svg class="lucide lucide-eraser" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/> <path d="m5.082 11.09 8.828 8.828"/></svg><span>Clear</span></div>
-                    <div id="console" class="loadingFade"><svg class="lucide lucide-terminal" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M12 19h8"/> <path d="m4 17 6-6-6-6"/></svg><span>Console</span></div>
+                    <div id="execute" class="loadingFade"><svg draggable="false" viewBox="0 0 640 640" fill="currentColor"><path d="M187.2 100.9C174.8 94.1 159.8 94.4 147.6 101.6C135.4 108.8 128 121.9 128 136L128 504C128 518.1 135.5 531.2 147.6 538.4C159.7 545.6 174.8 545.9 187.2 539.1L523.2 355.1C536 348.1 544 334.6 544 320C544 305.4 536 291.9 523.2 284.9L187.2 100.9z"/></svg><span>Execute</span></div>
+                    <div id="clear" class="loadingFade"><svg draggable="false" viewBox="0 0 640 640" fill="currentColor"><path d="M210.5 480L333.5 480L398.8 414.7L225.3 241.2L98.6 367.9L210.6 479.9zM256 544L210.5 544C193.5 544 177.2 537.3 165.2 525.3L49 409C38.1 398.1 32 383.4 32 368C32 352.6 38.1 337.9 49 327L295 81C305.9 70.1 320.6 64 336 64C351.4 64 366.1 70.1 377 81L559 263C569.9 273.9 576 288.6 576 304C576 319.4 569.9 334.1 559 345L424 480L544 480C561.7 480 576 494.3 576 512C576 529.7 561.7 544 544 544L256 544z"/></svg><span>Clear</span></div>
+                    <div id="console" class="loadingFade"><svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span>Console</span></div>
                 </div>
                 <div class="status-holder">
-                    <div id="attach"  class="loadingFade"><svg class="lucide lucide-plug" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M12 22v-5"/> <path d="M15 8V2"/> <path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/> <path d="M9 8V2"/></svg></div>
+                    <div id="attach"  class="loadingFade"><svg draggable="false" viewBox="0 0 640 640" fill="currentColor"><path d="M288.6 76.8C344.8 20.6 436 20.6 492.2 76.8C548.4 133 548.4 224.2 492.2 280.4L328.2 444.4C293.8 478.8 238.1 478.8 203.7 444.4C169.3 410 169.3 354.3 203.7 319.9L356.5 167.3C369 154.8 389.3 154.8 401.8 167.3C414.3 179.8 414.3 200.1 401.8 212.6L249 365.3C239.6 374.7 239.6 389.9 249 399.2C258.4 408.5 273.6 408.6 282.9 399.2L446.9 235.2C478.1 204 478.1 153.3 446.9 122.1C415.7 90.9 365 90.9 333.8 122.1L169.8 286.1C116.7 339.2 116.7 425.3 169.8 478.4C222.9 531.5 309 531.5 362.1 478.4L492.3 348.3C504.8 335.8 525.1 335.8 537.6 348.3C550.1 360.8 550.1 381.1 537.6 393.6L407.4 523.6C329.3 601.7 202.7 601.7 124.6 523.6C46.5 445.5 46.5 318.9 124.6 240.8L288.6 76.8z"/></svg></div>
                     <div class="holder loadingFade">
-                        <span id="statusText" class="status-label">Not attached</span>
+                        <span id="statusText" class="status-label">Status</span>
                         <div class="status loadingFade"></div>
                     </div>
                 </div>
@@ -1164,7 +1741,7 @@ content=r"""
                 <div class="tabs-gradient-wrapper">
                     <div class="tabs-container"></div>
                 </div>
-                <svg class="lucide lucide-plus loadingFade" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" id="newTab"><path d="M5 12h14"/> <path d="M12 5v14"/></svg>
+                <svg draggable="false" id="newTab" class="loadingFade" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
             </div>
             <div class="editor-container loadingFade">
 
@@ -1174,11 +1751,33 @@ content=r"""
     <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.33.0/min/vs/loader.js"></script>
     <script>
         // init
-        const fileIconSvg = '<svg class="lucide lucide-file" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/> <path d="M14 2v5a1 1 0 0 0 1 1h5"/></svg>';
+        const imgIds = {
+            "editor": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAEQUlEQVR4nO2cTahVVRTHr0FKGpETDZvYpN5r4iCnfUBNNGqik1AqqEYZlHMNqlGG5sA0sEIhDQILaqQO8jWLoJFFk6Ampmj5WRHv7y/uuZfHq87e55zr/jr3rR9ceIN39lp7vf32f6+19rmDgWEYhmEYhmEYhmEYRnuAZR1+3egKsALpPaSrSH8iHQbu6DyQ4QdpHzdv8q+PdLDhMaMLwG1Iv9cE+kqngQw/wMz/gjwK9OWGR40uANsdgZ7rNJAxwf48CvTehkeNLiB9XRto2NZpIKNRCK86Aj3jedToAjDr2DauDf8InQYz3JgQJgITwmSBPuPYn7dPfc0EWI90Emke6RywI4MQzk445iqkD5D+GH8ODOsog9IYO/p9zcS3JMwIJxZCpPdrxjs8KA2kQ47JnwhuC7aFzgiRrjv+Q4IvlIkBnq51cjT5T4Pbk/Y6bO2b0P9lw0KUY8yLwL2h5zCJk/cgXXAGGp7sgxAi7fcsllNZz+bjlfCFx8EjfckIGWnMj54F81rYmXRzbocnyD8Bd/UpIwQeQvrbMf5fwIZwM2nv1Gx1DKp3SsCjiUujZwKNv8uzeM4mbZON+3TfeRx6o68ZIaOt6SvP3N4NYaedM9IejyPfArf3uTQK3Oc5hQyNbQ5ly+fEI1XmV+/EdeD+aSiNAs96FtN5YG1Ie/81fjfSzx5lfmGaSqNIxz3B/jy0vbaGP4tmOJEQTrCwXoxh9DlPkH8F1gQ3WkBpFHi4Yat8YDBV4jDI1yNEeju6+Lc47kxUX+hTj3AYSKRvPDF4M4SR3SUc4MncIxwnaDeiJGjAxlJSUhILocOHlz2L7hdgdYwiy6tRZlNwj7BFEe1ouImNBjyZurdGpB5hZz9gbZWwuBdgt4NBVfB2F8LXRZtJoh7hrQA8VZ226uNzrM+BnskphLEDXczWQYQeYcStY1NvxZAChDCaGJZ0vEOaK+HWaJTj3cLg8/Ov50xYKOTWaIuE5bEQE60/WiVIwSng1miLFPyt3heVKCEjbC4qLQ9nDJ7PUSYlsxAmLZMuGJU+SV34J6MQtij8vzQVrSwyC2G2Vtai5qxSNGfJKIRZm7MLTkjvpLhuQCYhbCH+we8TZr1AQ54eYVNHaX8s2y6HHox9JYwMQljUlbBFTr0S65IjGYSwyEuOi4osX8a4tkvqyzLNRbSdoW2Gvoj+RB9Ko8PLi54Fc7qIl0QbXq04UsLrEy3sXXLYu1TEqxUtXhY62oceobOjBFsHJTHe487WnD4e70OP0PGVQeW9/rZovz5R/btJPwDP9KVHCCyvgi39Vq3u4c8hq3IlQgGl0SUBhfQIpx4K6RFONfiFMHyRfalCAT3CJQEmhIkCLRPCVIGeMyFME+jLKTPCJQt1X1AyDL4JYfBAf1gT6AOBzRjAnUgfV52O0ecjYKVFJmYDmCkv6hiGYRiGYRiGYRiGMQjMP/4Yv/FE4HhAAAAAAElFTkSuQmCC",
+            "settings": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAHHUlEQVR4nO2dSYwVRRiAW2VkdePgimhERcCDC8OAoERjhAgHEGUOGhENmxoECS7oRZBF2YJeNCKMLC6IQUBREy8KDsaDxhhAogk7iBuKxoXFz5TzT/JsuupVdVdP93vT34m811X1/0VP1V//Ui8ICgoKCgoKCgoKSgBOBZ4B9gP7gDnqs9JnCjwgExtmjo++qxrgQuBa27dS3uIw+yzbtgV6A12D1gJQA6wsmazdQJ1FGx01ZdpeB+wteX4F0CaodoCpEZO1A2hnaFNnmOhaQ7v2wK6INg8H1Q7wgWbCHtU83wnYaJho9V0nTdtpmjYbgmoHeEWj/DFgBtAT6AHcAcyVpaUc6pl5wEhp2wuYKX1GsSSodoB6suf2oNqh6W3LmsuDagcYkfUsA8ODSkUsg/HADYZnzgW2ZT3LwFYli0HOG4H7gb5BngDmhxRZBXQIPTNEc+jICiXLkJCMHYDVoecWBHnAYON+DUwC7gPWkV/WAvcCk0XmKPrkYaLHUf2My8NED6T6GRDkAVmTfXMAeBV4CBgEXAqcJX6PNvLvbsAtwETgtZT2gNeDvCCbiG59c+Ew8HzcNRE4SVkKwELgZ5KzRflLgjyhHDUeFPsNON+TPB2BB+UvIy4Tg7wh1oUPGjzLpZxSs4CjMWQZFeQNYL2jEsc1n/+Thjkljn/Xw9LaIE8AQx0V+BDoBxzRfL9ZrbcpyHkasMZR1mFBHpBjtctu/3JzVARYZHjurpTkPRl4yUFeFZ05Jw1ZooSrkc3uPWCpcjOK3/c2xz/H5UrRkn6VifaDQcGOKemjrJMXHX0jI8TzWC8+dRXAmFIulOYqWGmMLy7vRMXqgAmGNjO8KXHiuKeITElZ7kugrh6E2QGcaVD4S027P4CLvSiiX7O/8aBfFx/CqJSAJBwpZ0UANxnar0qshHnsWsOmbMtVPgRRORF7EgixwHKctwx9aH3cPpB4Y1x2ecuYkmPtzhhCHNQtGWGAS4A/Nf18oZaYICWA04HvYi6Jfm1+lXcBPGaILEcx2XGMmYa+xnhVyC7fRIc6ZT5iykXxIdDTlsL8qt6UGMflfYa/jjNS3hgPWer2VFpylAqk8i5sWBSz/7sNfc7zr9H/xn7BUrfuacrhOtEDEhwmPtX0+XeaqQJAf0vdeqYlg2sCzMEkmxdNJqXO6bTer0Yn2PQ/Weg3Mi0ZXE2hlR7GWWboXzn1G4GxvpPRI6LgUcz1OaZuw7Cxqad6GOsCCQSUQ3n6zvOj4X/jKsuqHDt1iZU+nEoqrWATdgzyNO4TluM1+nLuSP6JDSqLtU/icUM1I65c5knpsVQG8WtqNDUjtpztaaIbqSzca2pivsnNtPU00YeoLA7EUTJJjkRrnei9lbp0fEJlMTvuZjgn5pvtazMcQ2Xgp8BUzLvaMkU7pQz2NNFPWo632dfBxcG8+1hSGPzFDEPetahysjQOLF2A33N6YNmVyoElJIiqlGqJI/iKMkfwTbK0+D6CmyI9zcz3OaZOEFViVo4fEzqV+knGUhTr/GoUy6lUn5YMcdyk/RMkuHyWkZt0gKVuV6YlQ6kwKnHGhudi9n9Pho5/26SaHmnK4RrKOuwaeqLJO7g/w1DWL5a6zUpLjubg7OOOwVmn4nZgdobBWRVsteWYeBb9JqknSDf43iHdoBvwl6afz3OabrAn7l6URgLNQstx1mSYQLMg4akwedoBcA3JOFquAhW42dD+jcRKmMeui1kNUEpvX1fyJGWnStHV9K8qrL4yJDlelFgJ85LxrQf9/FwhVOaUZsu7UX4B4AFDm+leFND/B2/ITdpuiVNpiiSiN8ilJcqeHi5J2rasDCWid5ZTZBR7UkxEV4eixY5lcMNU4owk3y+Wmp1JLXY/kyo7CF0OVY6GktIKVVOo484UJ1mVd7hsdi1TWlEO4Fbc2KgsCUNecmOKxUJvV2SxUDNyS4ALxw2f16ZkXWyv6PI3BTAaPyxNwbJ4NqYJNzrIG7IxJOWwLye+LBOT5XQaF6f87tSRi/y2eSy67xtnjZZM1P5Sv2jrIDKxPS3LJ0/XSBxUp0J5KweLadVZgsY1UqPYXb6bJDIkKbDXsTrIA63kYpSBWc9za7nqZ3zW89xsNpkurxodw/RrSZRdPUpusdma28urNNexvRlxHdvQnF3HtjfiOrb2si+0WPgs7ps9weKCwa1kzxbTsRq4XpZE7wenFoMmp0zWVO6VmbbQZJJlzRVBtUM+3uj0q6qyBr2L8piUKPeSJJ162WR3W0Zw5pb4yVX76YaIvdcLsnIJ+qjGNENipcrc1PGR7pisrrPXtHk/qHaIvh9vtylHQqqf4vyYQju5gaBV/phCTSgGqezZfhZt4v48SF1o+VnWKn4eJHSFUG/bnIiEP3ijHFFXe7mSp9ohuqbGvWakwKmmpvhRsoKCgoKCgoKCIIp/AclJ1fInWnk5AAAAAElFTkSuQmCC",
+            "incognito-logo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAGi0lEQVR4nO1caahVVRTelqVF2USQ2QwRTTT+CBqNCv+kTdIczaDQQFD5pxwi1LR+NCAVmREVCUVFE/TD/GGFJkFqg1lkpA2mlqn37u87zxWrt1/dbu/ed8+5+5x97nF/sEDfu2fvb31v3X3WWXudbUxERERERERERERERETEfyEiwwDcB+AnADUAP5P8lOT8JEmuE5F9TEroNXqtjqFj6Zhu7PUA7tU5zc4EERnmxJBWBqAO4O0kSa4WkRFtxhqhn9HP6jXtxiT5rNmZAOCuIQRpFn0DyccAnC0io9T03+5nG1KOdYfZGSAihwL4M404Pg3AFhE5xFQdAN4MJXKD2K+bKgPAGaFFbhD7TFNVAHinREK/ZaoIa+1JAHaUSOgd1tpTTNUA4IXQ4g5iz5sqQUT2BbCtBMI2R/V2EdnPVAUA7gwtahuxJ5uqgOTnoQVtY5+ZqtwEGV7MtmatPd70OkjODC1kB/aQ6XWQXFMCIYeyNT1d2QNweglElA6Xj97NqUlODy0gOzQAD5peBcnloQVk57bU9CJE5OAyPXJz6IjeISJjTK8BwO2hxWNKs9beanoNWh0LLRzTR/UbptegNxcAUwHcr9GdJMkNSZJMJHkRgHMAnFav14+u1WpH1Wq1I7Tm0MZ2azWP/q7dtbVa7UidQ+fSOXVu5aBclJNycxyV6wPFqhQRERERERGRDVqYEZED6/X6sa7B5VJr7W3a+kVyhja8kHwGwEIA7wL4AMAi1wo2YF+T/FYNwFoAmxqMDakYm363duA6N8Y/Y+ocbi6dcyHJpx2XGcpN82flqpyVu/oQvMikKZNLzyaTfBTAqyQ/ArAOQF/oXJj+cuo+AD8639THueqz+p7L9peI7JkkyfUAXgHwQ2gBWBJTLVQT1UY16kpka+1NADaGdoolN9XIWntjJpFJXtZLRSGGF1u1uiSL0KtCk2fv2YrUQmsDd6DI2KJ1bHcD0rbcKbqEudqE1krGqQ383y1vUxpuzMvdGCG4b88S0V8WRG4jgJdVsHq9fpyPtEpEdtGxrLU3u5v4poLE/iI1WQCTchb4PZLjRWS4yRla4SM5AcD7Ofs0KQu5XXPaivoEwLkmEHRu5ZCDX8tVs0yk6vX6Mb7WO/Q/yd0d/Inr3xeV7gGQePLtD9WqK1LuK8cuiWwjeYEpGdwmxPZuA4jkxV4IJUlyTda/vuaXSZJMbB5TRHYnOVtfTcvha9zMYR3JWTrnIL5dmfV5QTVJkuQq4xOu6LI1A5kXW4w3K2+BB7FZg3EB8FIGv7ZmekDpBNrNoylMGkLW2hNaOLeuaKF1zhZ+nZhyrFXW2pNNnhCRkRoZnT7QtErfWHw0/20tfBre4R9K1/OZqkGuIjeRG0PyCQCb0zqmyCjUCpKPuFryV76EHoqPe+B5XJuCTCjoK8K6VhUg9MP6xNcUhXMKEHpCu1ekC0feQptA45iyIS1RpEgX9bN5j1NZoZmuQX11AeNUVujpKSJxagHjVFNoEdlDNz47EGiJfjbvcXpG6FZrZbsyqPSLNI3kN43Xu3/rz6a2E8fXOK3y6HZrehBo2tUqnxaRg0zJoflxC6E3N6aUochpMf1CkvP0XKRWXz3vRZccoEWzNuu6+jZPfW3XPpzH4/d4AAtStCGsFpEDTEmh3HR5SbHttsDtDI3MK3rndrEJ8J2WI8skuHJRTsoti09Oizleo9zVFrII3Eyuj+RYb8Sy+zPWY/vaXG/EAPzqiZRok6MJDNfk6MUf1cYbMZ89d+g/pWuUCQR3lJu3vg9dt72R08qZx4gW3aQ1gaBz+/RFG3e8kdOEXo8w8yj0LyGi2kWzt2UQwGveUz7X5/GUx0iYbQqG2zTwxf/JzH0cnR536eOOjf4xzsuN6P95n+Wjj8PtmE8rhLSeaAvAeiD9fRGHR4nI/u7Vi2752iRJrjVFguT5AH738BX8WET2znNd9tEC5s5THWdCQFsJPKV+S0RkL9/89JUHkh96EHl98INTROQwkis9iL1Ux/LI63CSyzzwWumTV1fQdZbkYg+R85u+C9JNI6Re6/qifbx7s7h0BxDqlrzruBcPtozk5Wl6p13x/gpfrcbqS6naDBqhRXJfBSi6CCf5nLX2FmvtqSIyWsuTzkbrsRDuZcz57rNe5lUfghf8h4Lmxh4dlkBWWH6fGe6V49BCSZffpEWmzKhINEvpo7oK0cyyR3XFollKG9VVimaWPaojIiIiIiIiIkwr/AX2WGikU6aAUQAAAABJRU5ErkJggg==",
+            "newFile": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAExklEQVR4nO2dTY8VRRSGe2EGXWgwGiPowmjUlUE0YEycQYhx5W8wuMEVuiCCO4WtBjJuUHZsXPkJIcSF7ojRGBy/SPgLIGCiprveM8Nr6k7HzDBdfT+qu6tO3TpJream+q2nz5yqU3Xq3qLIli1btmzZsmVTYyTvJvA2RX4g8A9FGKwBhiKXCOwtUjKSj1Lkl6BwpRF4SZFXi2Q8OUbIkhjsOlyEByqJwx7F5NAgZQ5gE/g7MqD/Jgk7OFjZAnOx9eUDFUVeK7RZcLCyuY00pQg7RtBJwo4VdHKwYwadFOzYQScDWwPoJGBrAa0etibQqmFrA60WtkbQKmFrBa0OtmbQqmBrB60GdgqgrVFk/9gt1pBnkKHB8s5G7uwNtsilbulNJy48XNnkecc8x+OGDZjuyE0vLDxc2QzDwu7Ls7ulN50ozlMrMmjJoEN7IbNHS3BwOXRIeKg5RksGHdzjmD1agkPKoUPCA8wxWuJqOWGRDDq4FzJ7tISDBqxRZIUiywQOUeRlluXjJO8nuUByG8mHWFVPUuQAgbcociaHDpkQLvAdjTlI8oFCkykBXFHktPXYQqtFDvg2gbM+e9PRWHCY4mxXCSwVqViknvwZye1FShZhqDgysXa7srDHViInCHxJkSsEbhJAfSR2kyJ/1H87PlqZkNv6JeoSGw9k4erq6xNpBp63SzUCf83wnFsU+YTGPNc/3Y2iY/Hk1fGQLRwC33T43Is05tl5An2kVSN5T52YrPbynyRyyl7VThs08Gmrvqp6miK/DqBlxWaRqYK+SvJepzbgBQJ/DvjSr/dWNhZ4hbE0BvLw16ftM/uAHRD02dZwMaQnN3l212Ek0EBKV1pdT3xDxORxbaXTCTLQIE636Fn2eIE2SXmH5I5RA47WXxs0q86TekEDa65duHqdPPsSDji6pU9bMDl7f0JjdmkF/a1Ti28yQu7Y0if5sKfeCzpBG3OwJa326ruXMdrVkTG7dYEGbpN80KHjTJSgx8wpcYIW+dm5CzfLBtFQoO0uILmgCfSyQ8P+LvrvdYzAPj2ggUMODSeiBy3yvibQ+xo1AF9HDxr4Qg/osnzMoeHKNMmI14A3Pne6pOZ3PaDZXIsx0b5GQzLSlU2U1ADXNYFecAx0vEd16MkzJTVApQn0XR6ge6vtIPlIaqDv8wgdXjdqWxkA76YVOkrvydDrRu2W55I7R30mNxkCLzVqAL7qov9exwh8rge0MW84NBxXAPo9PaBFPlKcgi9qAv1Ty6bSrWhBAzd0bSoBa3mbdDjYbzqPseLd+PcvGwtQO/Fji5aLXn03LP0mSkbaQZ/3hhzsxxRM84Gn9Zy6Fm5WKMdmSkbaD2ef6Qb0+m2lmMoNTnmA+T+pmTIZcbUPOoG8oZh7ZVDQgGFVPdXyAzzD6mlulzuvMK1/wmlo2OeceuzdQFuWFQoycI1l+USnkO9Yyx6myPcDTpCvOPUAewMWOe4p5skI7Bl513CQbxB4sZhH4/oV4yHC2uXewoUW4/oEedJr6ef2Ytvnh71frdBkNGaXrYUbZWvdFMKf72ydnKLRmN0U+bi+Rzh9HLb3yoe6jZWC0X5dBLBki1ts3YU9BRkdi60nLrbZI7Lf7KZ9/ZlFn124/wBxdyCcb06LmQAAAABJRU5ErkJggg==",
+            "saveFile": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACD0lEQVR4nO2cMU4cQRQFfwRIcALgDJCBD2VDiENChwuHAhEZn8EnsLAERIXGGlnWyqyY2em3f/+8ipG6XtHqzSbCGGOMMcYYY4wxxgSwB1wCD8BvPkA0YOhZK/Su0/1bgWPgx0fiblHoXLH7mzw4ckcjn/8y9O/Txe6fi1HEdoTOEbt/k6uH3nxs4ImRRBufQWcNVP4Wm2Js5A6lz4T+m4k9QvQvSp+J/fWxR4r+QenTwF8be8ahtbFZgxD6tPCXxl7HMIQ+LfylsdexC6FPC//WWyYTDaFPC//WWyYTDaFPC//WWyYTjQQ4tAiHFjGL0MBhc8HV7kdzCX3VXHC1+9e5hH7tYqtvdndef253/iQopA0OLcM3WoRDi3BoEQ4twqFFOLQIhxbh0CIcWoRDi3BoEQ4twqFFZA79DCyAM2C/uej7/vvAOXADvFQL/RM4iWQAp71bidDPGSMvxR58sxViQ1lEcoDbCqHPIjnApwqhDyI5nePWh44tgWy70glV3ZVOqOqudEJVd6UTqrornVDVXemEqu5KJ1R1VzqhqrvSCVXdlU6o6q50QlV3pROquiudUNVd6YSq7konVHVXOqGqu9IJVd21zufYCvEr9QcGC3GvCH2x6ZUJ+KwIvQs8Ml++AzvNQ//zWePHmUY+kkReutlfuveq+A/kE3DXPReym2yMMcYYY4wxxhgTuXkDb/0B3KqLFqEAAAAASUVORK5CYII=",
+            "saveAll": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACY0lEQVR4nO3cPW7VQBiF4REgQApsIFAjKugCS4B10PJThpKSMvxshIYlgKgIWwAqOgRSoHrRgIVQZBvPeObcsX2eerjz+Y3joMnNDcHMzMzMzGyLgIvAI+Ad8J0JZu6X9JojYzwJSwFcBT5MifuvmXv2Sl2/mNjdnZwcOZq5b6/U9YuJ3T0usoS2Qrcdu3smryV0u7GBb2QK8/ZNes3E0Z6G1uRGjmrsW3DOtmJnXMBfNfYtPGc7sTMv4Lca+1aYs43YuwqtnLOJ2BsJvfvYzBAWMmfV2KfPLipdwH7xwftn3C8UmupnFyNr5zgsOvjwjI8ppPrZxcj6OX7G2LXu7O5OPuz2KaL62cXI+k0Jtc8uHLp86N6zC4cuH7qXQ//h0CIOLeLQIg4t4tAiDi3i0CIOLeLQIg4t4tAiSwx9AhwBB8BesQsYnnMPuAU8A37kDl1yoKQNMuf9BNwIOwLc7GZYdeiTXUY+FTv5zl5S6KPQCOD5mkMfhEYAt9cc+lJoRJxltaFDYxxaxKFFHFrEoUUcWsShRRxaxKFFHFrEoUUcWsShRRxaxKFFHFrEoUUcequhh34FNeeDURboqyL0tdIf9bNAbxWh7wysf8h23FeEfjGw/gJwzPq9B84rQn8Ezo78kf7xyiNfKRb5P6GjeyP/Lt7ZD+JzbCU/IOM1vImPi6J38sTQn4HLxTfdoglf6ddDjxBLMPHbKr7H+EzK61pe6OiVHyOa0NGX7oNUzs3Zc5PIE989/xK4C1xv6R2jzVrJf830ZxcZoX12oeCzCxGfXQj57ELIZxdmZmZmZmZhfX4BCA6DqXhR6dwAAAAASUVORK5CYII=",
+            "undo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAC1UlEQVR4nO3cz4uNURzH8S8ZimwoIqykyJ6bv4CEsBUri8kCGylTiH+ADJaSv2CSjZ9rtmOUO9lJzSS/Fn7OW6f73NwmwzzPzD3ne879vHazO/c9T+c59zznuWYiIiIiIiLyB3Cx50/pV2QA1Y0QOVDoCJEDhY4QOVDoCJEDhY4QOVDoCJEDhY4QOVDoCJEDhY4QOVDoCJEDhY4QuY++Ae+BNvAYuAWcAnYCS7L+5zqK/D/vgNvAnuyiZxR5tgngBDBk3mUcudcb4Ih5VUjkXg+ALeZJgZG7PgBHzYuCQwczwIh5UXjs4Dqw1DwAzlG2UfNiAK7sC+ZF4Vf2DHDQvCj8yp4GNpsXHjaVgCFgHbALOF3td/xYhNj3zROP26TAGuAS8HmBsQ+bJ143/oH1wJ0FhJ4Elpkn87lBWrqxnQS+N4x93Lzx/HAW2N9w7n7pcov1X1e2pR9buFk20TKPPB+gAe42CH3TvOIvV7Y5UC0FPzV4UuNv+pgrtjkBXG5wVe8wz3B4bBdY2+DGOGzeUV3Z5gjwpGboG5YDnL1aAZypGfpR6jFnCWjVDD2ZesxZovP1vI6p1GPOErCiZuivqcecJRQ6Dk0dkehmGAlwtuYcreVdE8CzIr+weFLsV3BvgKvUtz31uLMCbAC+1Iz81vU2qUfAvayPihW60ujanXrs2QAOAD+pbzz12LNB57hB09NLx1KP3z1gY8M5uavt7gCNw3XylQari9kOpf4sbgDLqw2iVnWze9pwLp5tzEoFrKpivQA+ks4UsMlKBGyrjl95OIi+10oErAZe4cN5KxUwgg9l79DRWUalds3N6299fHb3K/GcXO504SR0eClonw0K4HWCyGPFLuHmEl6ijBi47eo9wgTLu4k+Bx4PG0QDv3cBbK1iLKbwZGTU7asRqQArq/dMnle/pTHfH6+arub5h1XYYfcHx0VERERERERERESseL8BBy3/MpQdp94AAAAASUVORK5CYII=",
+            "redo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAC2ElEQVR4nO3bTW/NQRTH8SFKQiwQDxssWAnrK3gFggWJrbAUlJWFJvey6o5EPHXT8B6EBbUXO9E2qWCHBJHopi6+MjE3uWkl7cxtZ86Z//m8gnN/d3L+8+icMcYYY4wxxhgZgNHSNTQC/1jYmYK2sDMGbWFnDNrCzhi0hZ0xaAs7Y9AWdsagLeyMQVvYGYO2sDMGXU/YwCrgAHARuA9MAG+Bb8AcMnSc4nCPAGPAZ3TQEzYwBJwFptFJftjAaeAD+skMG9gNPKUussIGTgBfqdOok8D/68Af6tUpHfBq4A516xQNOQR9i7q1pbSLmnUkhHys8p7cljKF80vmWnWcBMs0T+4Cz4FhoAVs8yvJFapXZch+xTeIH6G3b8pYs7qQhwZcVo/7kVugbj0he8C5xIB/AVcL1i3/wzdvq3M6sRcfLVy7jpHshf3kFBcE1C5/JPeETftY404AFSO5r218SphdbHcCqBjJXjjji9V2QkitawHfZyND/plznrwY0e2iXzitjvHMCSJ+JPcALyKDHnaCiB/JPcD7yKBbpWtWCfgSGfTW0jWrlHCDaG3pmlWyoDOx1pEJ8C6ydbRy1VaVcOMzxuXSNauUsGCZKF2zSglL8C6wuXTd6gD7iXe9dN3qhG3Sj5FBzwI7SteuDvAgYVQ/LF23OsBh0lwqXbvG9jGVEHTXXx8rXb8q4T2KuusG6oQLNLFbpv0e2Qdy6WGfYjCzwA1gy8oOiwoATxhcN5zcXAEO+hNz215dGPSuwo+CvgOvwp+0wdUMOC7kIvobYK+rGTCCDFPARlcz4CYyjLiahedvt0unDMy4JghtpGTP/g2sc00QXmrFXk1YLs0J2gN2Ao/JrxmtYz7gZMKh7iCuuaYC1gBngMkVDnmy+undUgGHgHsJJzWLeQ3sKf37RAL2AeeBu+FR50z4iM5FLMFfhseg60v/HmOMMcYYY4wxxhhjjDHuf/4CUwgDGss7Nn8AAAAASUVORK5CYII=",
+            "folder-icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACXklEQVR4nO3cv04UURTH8aFCrEQSYmGhBJ5ALXgC18Q30DcwiIWWoNFnUB6BBDp6bUz804lWSiXEB4AlYtyYr5nkFhsh4xnmzrk7c3+fF7hnvplsZg/sFIWIiIiIiIiISKaAC8Aq8BE45vz+APvAJrCc+romCnAV2G0Qtyr689TXN0l3chuRxz0ochc+Ltp2AiwUOQufyR52ipwBQ/zcLXLlGHnSlU9aH4CHwLRC+/hUPonpjvaLHe/Odhq6q1YU2sd7hfYxVGgnCu1EoZ0otBOFdqLQThTaiUI7UWgn0bd4IiIiIvEAM8AzYA8YeT0i9cAoNFsv/+HIEvld6ol74G3Zsir009QT9shaVejy1pc4vlaF/hXpEIGfuqN9fKsKveE0RA5eVYW+k3q6HhlUhZ4GjlJP2ANDy7P0duope2CrMnIIfT/1lD1wzxL6sr56N/4qPvff0CH2m2ZnZe21KXII/Sj1tB22Wif0tdTTdth1c+gQ+3PqiTtot1bkEPpF6qk7qP4vgIFbqafuoJvnCT0FHKSevEN+lM1qhw6xtWSKsUQyhB7UOCh3t5uE1pLJvkRq9ntDLZkiLZEMobVkirFEMoS+BPw2HJbzEmm2cegQW0umGEskQ2gtmWIskQyhtWSKtUQyxNaSKcYSyRBaS6bT4r9GrlyYnHFQ7m60EVpLplhLJENsLZliLJEMobVkirFEMi6ZDscOy9VhK69j+ye2Pj7gZauRQ+grmf/lZR+Ybz10iL0UDszNd2DRJfJY7IvAE+BLeFNuX52Ea3xcXrNrZBERERERERGRYjL9BcEs+3kWPNUUAAAAAElFTkSuQmCC",
+            "folder-arrow": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAABVklEQVR4nO3aPU7DQBBA4SUFUHBwqIhEH+5AEXEiOABCKR8y8jaAkA3Z8f68r4wsZebFdiwlKUmSJEmSJEmSJEmSJEmSFAu4Au6AV+AFuJ1e83M4b+RL4InvnoFrY5eNnBk7IHJm7IDImbEDIhs7MHLmmb3wEe7I744Lj/HR7x9n8ufZuubYH99sVPwhnLEDImfGXogz3AKMHRA5M3ZgGPyCjAti7MAQw8cm8NIeNjYbLD5c7C0XZpTYNSxKBTMUVdOCVDRL94tR4UzdLkTFs3W3CA3M2M0CNDRr84PT2szNDdzi7M0M2vIO1Q/Ywy7VDtbTTiv+EtDcz/3UtBvwUMUg28belx5iB7z3GnlF7DfgIhUOfeo58sLYU4NdKgl47D3ygtiHVBpwM8c+zZfQfY+Rv8Tez7tOOx+mBilK0XtUhaZ9R9tZkiRJkiRJkiRJkiRJUmrMB8iTOG5Bg5VCAAAAAElFTkSuQmCC",
+            "execute": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACLUlEQVR4nO3dMYoUQRTG8RZRERQ2EQ011sQLeItNDb2CeIMVFTHcK3iF3guMuRNPMGuwywTiJj3g/E16QBBl131Vr96r73eCqo+G7q/7FT0MIiIiIiIiGQG3gbfAN+Ac+Ag88F5XOsARf/oOvAHueq8vjflK/ps18Aq46b3O8LicJXDovdYegt4bgefeaw6Jq9sBn4En3mvPHvTeBHwCDrz3EALXtwFeA3e895I96L0V8BK44b2nJmFvAbzw3lcPQf/+hPLMe3/NoKwtcAw8HHpHHRdz1b8/9Iq61t1Wenwsu6v0+DrpptLjb9dFpacdU+pKT3s2KSs97VqlqvS0b5Gi0hPHGLrSE8t2rvSPhmiI6SJcpSe2dZhKTw7L5is9uZw0W+nJZ9dkpSevqalKT36bJio9/Vi5Vnr688Wl0tOvsWqlp2/befD+loKu472CruNcQdehoCt5pyu6/M3wg26GZenxrjAVlsJUwQvTS6XC9Jq0ML34r0CfsgrTx9nCNG5QmAZoCot7yos4Rg05lqWx3cI0iN5FZbZGO6amJouseadLq5XZmnPIY7PTn9acAl42P89srXLA6zAT+tYqBfxjPnNyb+hV4YC3YSuztcI3uqfe+2tGgYAXKU66WjMMeJXq7LY1g4A3KSuztWsEPKWuzNb+I+Cfc2V+7L32UK4Y8thNZbZ2yYC/dleZrQGn/wi438psTT9TqPt7kKP5yj7T70FERERERESGeH4Ba6DZnW6HaMEAAAAASUVORK5CYII=",
+            "clear": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAC4klEQVR4nO3dQW7TQBTG8VmQFrIBLgZh1XIStpXgAqwQJRJnANGmHIJCWSFRwYr2FC9/ZDtVSRsSJ43nvXl+n2SpUltp5qdPiT0ZxylFIpFIJBKJRCKRSCRPgAHwDJExIt8QuUDkcvbzuP4dDDINx2eAfUTOmU5ZelR/A/va4y0uwD1EXq8Evg1+COxoj7+IALuIHK2NfI09Ae5rz8N0gB1EPm6MfI39GXigPR/fyNPAzocc2BmRAzsjcmCnfMh9xiY3ch+x0ULuEzbayH3AxgqyZ2ysIXvExiqyJ2zuukCUD3tS7Kof1pt8G/t9Ki2U0uSbBzxPpYTSmjzf6t9FvIRQapPnWz1KlkPJTZ5v9TgZR/6gjrQd6NNkMXhCbqAvk7XgDbmBvkiWgkfkBvpLshK8IjfQh8lCXJzCTZcc8FTb2HeTp3Wbf6lfsMya/GnFQI8ReVlwm/fsN1nk5GorFvCiwDa/KaPJzO93Q+SgIGTdZdJ1m3wzRTR7yfiLQC4C2wuyaWxvyCaxvSKbwvaObAK7L8iq2H1DVjnPNoA8aHEx0tnNN+TAtnDzUHXZ2WIXT6eDpEts7SbXE4Q9K02gC2wTTW5umPyh2eROsS00uZ4UPLHYBLaBbaHJV6lv5V08yO/AUHlsBy6Qq1QfQFrepcMm2NaQqyDy5z/Qj5KRsA62ReQV0I+ToSDyqljkEl46Wn/abhl5xZvhmfaboRvkKtXehSUTOKomqji2XRfI/6xxnFs74afN1l8rFyNbvATP2mw8NXmDRaUs7cFjkxdMcKLZbDw32Uqb8N5kCxOmb8gaE6evyDkB6DtyDggCuXsQArl7GAK5eyACuV0qxHqj+eqN6MMF/zvsxcVIZuyzelUQHs6OUf0ZZCCrf0nrSTS5a2wJ5LaLQMd3QI7X5AxfDf9W/YZJ5w87+Kl+s6STx3eMEHmHyNfZ4zuq43T2cIPqTCQe3xGJRCKRSCQSiUQiKVP+AmTgs+tI8fSDAAAAAElFTkSuQmCC",
+            "console": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACQklEQVR4nO3awU4TURTG8dGFlAVvwDPiY5CyMYoLXOkzmCA8AuzgIawkLkxsUTff+cyUWVSgpdg7554z/f7JXXaY+eX2TGmnaZRSSimllFJKKaW2NJIjkq8JXBKY0YxbtYAZgQuSByR3+kLeJ3Bd/WItyGotyP3SyCMh22PYV0V39nxc1N5BFnSRB+Wg25lc+4Is6AIuSkJPq1+QBV3AtBx07Yux4It8IWgTNKvvRO1oq4+n0WH1YTWjTdCsveu0o60+lEaH1UeMMKObLYuACdohQTslaKcE7ZSgnRK0U4J2StBOCdopQTslaKdCQ5PcJfChe5zqO4Gj3h6n2mroFtnuvRb4khE7LHR7AkufCUE+7LDQ3cn9XPo9bjLs6NBvVn5pngg7NjS5M8ccAHZo6PnryVcEPj+Bfd4+HtwELjz0ULBTQA8BOw109pmdCvoZ2IdNsNJBrzVGgJsmWEOF/toEKx00NTr6h+Z6yGe6GerjHUOPDib/DJ1iRnMAyOGhu5l8usZMHq3xS817Aj9WHus5qz1We0xyNz808G5T5O44J8WAH57DSWpoki8J3G6MfHecXz1C37Z/Izv0702QF44j6JVIwMdNkBeOo9HxxG7cI/CJwJ/ukYO3//PPSHczPO7hZng8iJvhP29/FjqhSqWAHkKCdkrQTgnaKUE7JWinBO2UoIcOrWWCpudG0I62ZNDARGPCln0x9a0Icgc9FrQtgx6Xg777cXWsnW2LwJO5ScCHMZVSSimllFJKKaWanvsLcUUQHAHImrwAAAAASUVORK5CYII=",
+            "attach": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAADZ0lEQVR4nO2cO4wNURjHP494S4SEREUiIhoRUYmIQiUKKqGg0KMiGo2g8IrnolDSErtREaUSQRCJ1wqJZ7yC/e9PZu8mi7XMvXfOzLlnvl9yq5ubO+c3//nOzJlvxsxxHMdxHMdxHMepDmA80iGkt0i9SHuBcRVuUpognaS/n98+Une2A6retmQAViH1DxPdkH0FmFD1NnY8wDSkZ3+V7LKLA+n8PyW77PYB1uaS7LJbB5iJ9Kop0V6zmwfpctOSXXZzAFtaluyy8wHMQfrQtmgvIyMDjEa6Vohklz0ywPZCJbvs4QALkL4EEe1lpAEwFulGMMkuuwF9fbuDS667bGAx0vfSRNdRNo015lulSq6jbKQDlUiuk2xgOZIqFd2Q3ZPszQNgCtKjyiUPyd5nKYK0p3K5v4vutRQBZiHdiUj0a0sVYpItHbSUIQbZUlc0bQvAJGAd0hGk60gvkD4Pbug7pPtIl4BdwNKOkJ2NAVZbRAs9Z5E+NjmIh8C27OwiStnSBWBGeIP/H/j0gUOq3fNc6SWwGRgVhWzpDbDeYgBYgfS84AFeypOgoLIbXU2zLQaAjcEWeKRHwLycd79vF/i/n4GteY6q0kA6FfjQ7QXml5bsbOKGuRYb2V5HOh5Y9ktgYdBkS1+BHcAYi5WOly3dBBZZJzAo+0RHyZZ+IO2P5uIjSdnS3WYvlKIietlSP9JpYLJ1OtHKlh4DKy0lBmWfjujUbx8w1VKEiJKdPJSX7PguMhKV/SCK1bWalJHuqNYnKpZ9Jqhs2FT1OOshWwOTY66bB3WRfTZgqrdVPcaY+ud6Qk6MVncILXko1UusrgDjBm5RhZbcEL3T6ghlJXmofFy0ukEeydn3RU6Q0j2rE+QpF4M9x4Ve1EjvrS6QN8m/9BoXdp4t9VkdaCbJNvy37Sdb+mSp00qSC1+Ikp5ayrST5EKTLV21VClSctuypQOWIkWUi0LLCKyx1AiR5LaSnb1SAiZaSoRMcsvJlrosJcqUnFt21n2UowO1YyijXLTU6ycdtVSoIskjyO764z+fZC8XtBSIQfJfZUvfgGWWAjFJ/kP2KWCDpUCMkpME6ZhLLueVZ42HMT3JwUV/dcklgHTOa3J5LyY5N5Ds7PFj6bBPfAHxJkLHcRzHcRzHcRzHcSw+fgIhCpbOR6lhggAAAABJRU5ErkJggg==",
+            "newTab": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAB1klEQVR4nO3byUoDQRRA0ezirP/g9HkOIILDQvDrVNw4G8FPMIIuw5U2DQ5E7YaOlXp9D2STTV5f3qIDVZ2OJEmSpPCAaWAq9RwhAUvAMfDIhwfgCFhMPV8IwPq3wN8VwddSz5k1YA7o8bc7YDb1vNkCdqluJ/W82QLOa4Q+Sz1vtoDXGqFfUs+bLWpKPW+2MLShQ8GNNnQouNGGDgU32tCh4EYbOhTcaEOHghtt6FBwow0dCm60oUPBjTZ0KLjRhg6Ftm50cb4N2C5OBQHPtE+/fPatsZ31K05sAtepn3SCXAEr4zjVaeTRp1ibO58NHI74EQ0dNBm6OOyt0XpNRe4Cgx9+RLy36Ro6l9DlVle53tBWvUYil6EPUj/NBNtr+vWueG/UV7fAQmOhy9grxv7iAlhuNPKn2DPAJnBa/h1tmz5wAmwULTpRUFPqebOFoQ0dCm60oUPBjTZ0KLjRhg4FN9rQoeBGGzoU3GhDh4IbbehQcKMNHQputKFDwY02dCi40f8Wul+j9dM/jRUPw4s5VZ2knjdbDG+AVbWRet7cr9tdVYh8GeosXArAKnDzS+TrsZ3qbBtgHtgvbx4Mys99+d186vlCYnh5qZk7I5IkSZI6k+wNJgs9CuOiKBgAAAAASUVORK5CYII="
+        }
 
         async function handleLoadingFade() {
             document.querySelectorAll('.loadingFade').forEach(element => {
                 element.classList.remove('loadingFade');
+            });
+
+            document.querySelectorAll('img').forEach(img => {
+                if (img.id && imgIds[img.id] && img.src !== imgIds[img.id]) {
+                    img.src = imgIds[img.id];
+                }
             });
         
         }
@@ -1194,68 +1793,96 @@ content=r"""
         const attachButton = document.getElementById('attach');
         const executeButton = document.getElementById('execute');
         const dragRegion = document.querySelector('.drag')
-        const newFile = document.querySelector('#newFile')
-        const saveFile = document.querySelector('#saveFile')
-        const saveAll = document.querySelector('#saveAll')
-        const undoButton = document.querySelector('#undo')
-        const redoButton = document.querySelector('#redo')
         const statusDiv = document.querySelector('.status');
         const statusText = document.getElementById('statusText');
         let injecting = false;
 
-        function setStatus(kind, text) {
+        function setStatus(kind) {
             if (statusDiv) statusDiv.className = 'status' + (kind ? ' ' + kind : '');
-            if (statusText) statusText.textContent = text;
+            if (statusText) statusText.textContent = 'Status';
         }
 
         function refreshStatus() {
+            if (statusRequestPending) return Promise.resolve();
+            statusRequestPending = true;
             return pywebview.api.GetStatus().then(response => {
                 const result = JSON.parse(response);
                 injectionState = result.attached;
                 if (result.attached) {
-                    setStatus('on', 'Attached');
+                    setStatus('on');
                 } else {
-                    setStatus('', 'Not attached');
+                    setStatus('');
                 }
+            }).catch(error => {
+                console.error('Error fetching status:', error);
+            }).finally(() => {
+                statusRequestPending = false;
             });
         }
 
         setInterval(() => {
-            if (!injecting) refreshStatus();
+            if (!injecting && !document.hidden) refreshStatus();
         }, 3000);
         const minimize = document.querySelector('#minimize')
         const closeButton = document.querySelector('#close');
-        const folderArrow = document.getElementById('folder-arrow');
-        const filesContainer = document.querySelector('.files-container-wrapper');
+        const folderHeaders = document.querySelectorAll('.folder-header');
         const consoleButton = document.getElementById('console');
         const leftContainer = document.querySelector('.left-container');
         const resizeHandle = document.querySelector('.left-container-handle');
-        const infoContainer = document.querySelector('.info-container');
-        const fileSystemButtons = document.querySelector('.top-left-container .filesystem-buttons');
-        const folderHeader = document.querySelector('.folder-header');
-        const fileWrapper = document.querySelector('.files-container-wrapper');
-        const underline = document.querySelector('.underline');
-        const topIsland = document.querySelectorAll('.top-island > div')
+        const topIsland = document.querySelectorAll('.top-navigation > .icon-container')
 
-        const settingsContainer = document.querySelector('.settings-main');
-        const settingHeaders = document.querySelectorAll('.setting-header');
-        const settingCategories = document.querySelectorAll('.settings-category');
-        const settingsButton = document.getElementById('settings');
         const settingsType2Buttons = document.querySelectorAll('.settings-option-button-2');
+        const fontSizeSlider = document.getElementById('fontSizeSlider');
+        const resetEditorSettingsButton = document.getElementById('resetEditorSettings');
+        const editorSettingDefaults = { luaSuggestions: true, minimap: true, smoothCursor: true, smoothScroll: true, fontSize: 14 };
+
+        function setToggleVisual(button, enabled) {
+            button.setAttribute('data-enabled', String(enabled));
+            button.setAttribute('aria-pressed', String(enabled));
+            button.classList.toggle('on', enabled);
+        }
 
         const mainBackground = document.querySelector('.main-background');
         const settingsBackground = document.querySelector('.settings-background');
+        const hubBackground = document.querySelector('.hub-background');
+        let activeNavigationView = 0;
         const autocompleteData = {};
         const handles = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'left', 'right', 'top', 'bottom'];
 
-        const orgDuration= {};
+        const orgDuration = {};
         let editors = {};
+        const editorFiles = {};
+        const editorKeys = {};
+        const editorViews = {};
+        const editorSubscriptions = {};
+        const editorSaveStates = {};
+        const closingTabs = new Set();
+        const tabElements = {};
         let currentEditorId = 0;
         let activeEditorId = null;
+        let activeTabElement = null;
+        let sharedEditor = null;
+        let editorWidth = 0;
+        let editorHeight = 0;
+        let resolveEditorReady;
+        const editorReady = new Promise(resolve => { resolveEditorReady = resolve; });
         let injectionState = false;
         let currentWidth = 300;
         let resizeState = false;
-        let currentIndex = 0;
+        let tabsDirty = false;
+        let tabsRevision = 0;
+        let tabsSaving = false;
+        let statusRequestPending = false;
+        let workspaceFetching = false;
+        let workspaceRefreshQueued = false;
+        let scriptsFetching = false;
+        let scriptsRefreshQueued = false;
+        let windowResizeFrame = null;
+        let sidebarResizeFrame = null;
+        let sidebarResizeX = 0;
+        let sidebarLeft = 0;
+        let sidebarMode = '';
+        let reduceMotion = false;
 
         require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.33.0/min/vs' }});
 
@@ -1796,103 +2423,189 @@ content=r"""
                 }
             });
             newTabButton.addEventListener('click', () => createTab());
+            resolveEditorReady();
         });
 
 
-        function createTab(fileName, fileContent) {
-            const existingNames = Array.from(document.querySelectorAll('.tab span')).map(span => span.textContent.trim());
-            let counter = 1;
-            let uniqueName = fileName || `Tab ${counter}`;
-            
-            while (existingNames.includes(uniqueName)) {
-                counter++;
-                uniqueName = `Tab ${counter}`;
-            }
+        function markTabsDirty() {
+            tabsDirty = true;
+            tabsRevision++;
+        }
 
-            const editorId = uniqueName;
+        function revealTab(tab) {
+            if (!tab) return;
+            const left = tab.offsetLeft;
+            const right = left + tab.offsetWidth;
+            const viewportLeft = tabsContainer.scrollLeft;
+            const viewportWidth = tabsContainer.clientWidth;
+            if (left - 4 < viewportLeft) {
+                tabsContainer.scrollLeft = Math.max(0, left - 4);
+            } else if (right + 4 > viewportLeft + viewportWidth) {
+                tabsContainer.scrollLeft = right + 4 - viewportWidth;
+            }
+        }
+
+        function isTabUnsaved(editorId) {
+            const model = editors[editorId];
+            const state = editorSaveStates[editorId];
+            return !!model && (!state || state.version === null || model.getAlternativeVersionId() !== state.version);
+        }
+
+        function updateTabUnsaved(editorId) {
+            const tab = tabElements[editorId];
+            const state = editorSaveStates[editorId];
+            if (!tab || !state) return;
+            const dirty = isTabUnsaved(editorId);
+            state.dirty = dirty;
+            tab.classList.toggle('unsaved', dirty);
+            const name = tab.querySelector('span').textContent;
+            tab.title = name + (dirty ? ' — Unsaved changes' : '');
+            tab.setAttribute('aria-label', name + (dirty ? ', unsaved changes' : ''));
+        }
+
+        function tabFileName(root, name) {
+            return root === 'scripts' ? name.replace(/\.lua$/, '') : name;
+        }
+
+        function associatedTabIds(root, name) {
+            const normalized = tabFileName(root, name);
+            return Object.keys(editorFiles).filter(id => {
+                const info = editorFiles[id];
+                return info.associated && info.root === root && info.name === normalized;
+            });
+        }
+
+        function createTab(fileName, fileContent, source, saved = !!fileName, restoreDuplicate = false) {
+            if (typeof monaco === 'undefined') {
+                return editorReady.then(() => createTab(fileName, fileContent, source, saved, restoreDuplicate));
+            }
+            const root = source === 'workspace' ? 'workspace' : 'scripts';
+            const associated = typeof fileName === 'string' && fileName.length > 0;
+            const displayName = associated ? tabFileName(root, fileName) : 'Untitled Tab';
+            if (associated && !restoreDuplicate) {
+                const existingId = editorKeys[root + ':' + displayName];
+                if (existingId && editors.hasOwnProperty(existingId)) {
+                    switchTab(existingId);
+                    return existingId;
+                }
+            }
+            const editorId = 'editor-' + (++currentEditorId);
+
             const tab = document.createElement('div');
             tab.setAttribute('data-editor-id', editorId);
             tab.className = 'tab';
             tab.innerHTML = `
-                <svg class="lucide lucide-file" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/> <path d="M14 2v5a1 1 0 0 0 1 1h5"/></svg>
-                <span>${fileName || `${uniqueName}`}</span>
-                <svg class="lucide lucide-x close-tab" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" draggable="false" data-editor-id="${editorId}"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></svg>
+                <svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+                <span></span>
+                <svg draggable="false" class="close-tab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
             `;
+            tab.querySelector('span').textContent = displayName;
             tabsContainer.appendChild(tab);
+            tabElements[editorId] = tab;
 
-            const editorDiv = document.createElement('div');
-            editorDiv.style.width = "100%";
-            editorDiv.style.height = "100%";
-            editorContainer.appendChild(editorDiv);
-
-            const editor = monaco.editor.create(editorDiv, {
-                value: fileContent || `print("BETTER INCOGNITO V3 ON TOP!!")`,
-                language: 'lua',
-                theme: 'pysploit',
-                smoothScrolling: true,
-                cursorBlinking: "smooth",
-                cursorSmoothCaretAnimation: true,
-                minimap: { enabled: true } 
+            if (!sharedEditor) {
+                sharedEditor = monaco.editor.create(editorContainer, {
+                    model: null,
+                    theme: 'pysploit',
+                    smoothScrolling: true,
+                    cursorBlinking: "smooth",
+                    cursorSmoothCaretAnimation: true,
+                    padding: { top: 10, bottom: 10 },
+                    minimap: { enabled: true }
+                });
+                registerEditorActions(sharedEditor);
+            }
+            const model = monaco.editor.createModel(
+                typeof fileContent === 'string' ? fileContent : `print("BetterIncognito-V3 On Top!")`,
+                'lua'
+            );
+            editors[editorId] = model;
+            editorFiles[editorId] = { name: displayName, root: root, associated: associated };
+            if (associated) editorKeys[root + ':' + displayName] = editorId;
+            editorSaveStates[editorId] = { version: associated && saved ? model.getAlternativeVersionId() : null };
+            editorSubscriptions[editorId] = model.onDidChangeContent(() => {
+                markTabsDirty();
+                updateTabUnsaved(editorId);
             });
-            editors[editorId] = editor;
-            editorDiv.style.display = 'none';
+            updateTabUnsaved(editorId);
+            markTabsDirty();
 
             tab.addEventListener('click', () => switchTab(editorId));
             tab.querySelector('.close-tab').addEventListener('click', (e) => {
                 e.stopPropagation();
-                deleteTab(editorId, tab);
+                requestCloseTab(editorId, tab);
             });
 
             switchTab(editorId);
-            tab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+            return editorId;
         }
 
         function switchTab(editorId) {
-            const tabs = document.querySelectorAll('.tab');
-            tabs.forEach(tab => {
-                if (tab.getAttribute('data-editor-id') === editorId) {
-                    tab.classList.add('active');
-                } else {
-                    tab.classList.remove('active');
-                }
-            });
-
-            Object.keys(editors).forEach(id => {
-                const editorInstance = editors[id];
-                const editorDomNode = editorInstance.getContainerDomNode();
-                if (editorDomNode) {
-                    editorDomNode.style.display = 'none';
-                }
-            });
-
-            const activeEditor = editors[editorId];
-            if (activeEditor) {
-                const activeEditorDomNode = activeEditor.getContainerDomNode();
-                if (activeEditorDomNode) {
-                    activeEditorDomNode.style.display = 'block';
-                    activeEditor.layout();
-                }
-                activeEditorId = editorId;
-            } else {
+            const nextModel = editors[editorId];
+            if (!nextModel || !sharedEditor) {
                 console.log(`Editor ID ${editorId} does not exist.`);
+                return;
             }
+            if (activeEditorId === editorId) return;
+            if (activeEditorId !== null && editors[activeEditorId]) {
+                editorViews[activeEditorId] = sharedEditor.saveViewState();
+            }
+            if (activeTabElement !== tabElements[editorId]) {
+                if (activeTabElement) activeTabElement.classList.remove('active');
+                const nextTab = tabElements[editorId];
+                if (nextTab) {
+                    nextTab.classList.add('active');
+                    activeTabElement = nextTab;
+                }
+            }
+
+            sharedEditor.setModel(nextModel);
+            if (editorViews[editorId]) sharedEditor.restoreViewState(editorViews[editorId]);
+            activeEditorId = editorId;
+            revealTab(tabElements[editorId]);
+            layoutActiveEditor();
         }
 
         function deleteTab(editorId, tab) {
-            editors[editorId].dispose();
-
-            const editorContainerDiv = editors[editorId].getContainerDomNode();
-            if (editorContainerDiv && editorContainerDiv.parentNode) {
-                editorContainerDiv.parentNode.removeChild(editorContainerDiv);
+            const editorInstance = editors[editorId];
+            if (!editorInstance) {
+                tab.remove();
+                return;
             }
+            const fileInfo = editorFiles[editorId];
+            if (fileInfo) {
+                const key = fileInfo.root + ':' + fileInfo.name;
+                const ownedKey = fileInfo.associated && editorKeys[key] === editorId;
+                if (ownedKey) {
+                    delete editorKeys[key];
+                }
+                delete editorFiles[editorId];
+                if (ownedKey) {
+                    const replacement = associatedTabIds(fileInfo.root, fileInfo.name)[0];
+                    if (replacement) editorKeys[key] = replacement;
+                }
+            }
+
+            const wasActive = activeEditorId === editorId;
+            const nextTab = tab.nextElementSibling || tab.previousElementSibling;
+            if (wasActive) sharedEditor.setModel(null);
+            if (editorSubscriptions[editorId]) editorSubscriptions[editorId].dispose();
+            editorInstance.dispose();
             delete editors[editorId];
+            delete editorViews[editorId];
+            delete editorSubscriptions[editorId];
+            delete editorSaveStates[editorId];
+            delete tabElements[editorId];
             tab.remove();
+            if (activeEditorId === editorId) activeEditorId = null;
+            if (activeTabElement === tab) activeTabElement = null;
+            markTabsDirty();
 
             if (Object.keys(editors).length === 0) {
-                editorContainer.innerHTML = '';
-                activeEditorId = null;
-            } else {
-                switchTab(Object.keys(editors)[0]);
+                createTab();
+                sharedEditor.focus();
+            } else if (wasActive) {
+                switchTab(nextTab ? nextTab.getAttribute('data-editor-id') : Object.keys(editors)[0]);
             }
         }
 
@@ -1900,73 +2613,1505 @@ content=r"""
             resizeState = arg;
         }
 
-        function fetchScripts() {
-            pywebview.api.FetchStoredScripts().then(files => {
-                const filesArray = JSON.parse(files);
-                const container = document.querySelector('.files-container');
-                container.innerHTML = '';
-                filesArray.forEach(fileObj => {
-                    const fileWrapper = document.createElement('div');
-                    fileWrapper.className = 'file-wrapper';
-
-                    const fileDiv = document.createElement('div');
-                    fileDiv.className = 'file';
-
-                    fileDiv.insertAdjacentHTML('beforeend', fileIconSvg);
-
-                    const textNode = document.createTextNode(fileObj.name);
-                    fileDiv.appendChild(textNode);
-
-                    fileWrapper.appendChild(fileDiv);
-                    container.appendChild(fileWrapper);
-
-                    fileDiv.addEventListener('click', () => {
-                        let fileName = fileObj.name;
-                        fileName = fileName.replace(/\.lua$/, '');
-
-                        if (!editors.hasOwnProperty(fileName)) {
-                            createTab(fileName, fileObj.content);
-                        } else {
-                            switchTab(fileName);
+        async function requestCloseTab(editorId, tab = tabElements[editorId]) {
+            const model = editors[editorId];
+            if (!model || !tab || closingTabs.has(editorId)) return false;
+            closingTabs.add(editorId);
+            try {
+                if (isTabUnsaved(editorId)) {
+                    switchTab(editorId);
+                    const name = tab.querySelector('span').textContent;
+                    const choice = await confirmUnsavedTab(name);
+                    if (choice === 'cancel') return false;
+                    if (choice === 'save') {
+                        if (!await saveTab(editorId)) return false;
+                        if (editors[editorId] !== model) return false;
+                        if (isTabUnsaved(editorId)) {
+                            notify('info', 'There are newer unsaved changes. The tab was kept open.');
+                            return false;
                         }
-                    });
+                    } else if (choice !== 'discard') {
+                        return false;
+                    }
+                }
+                if (editors[editorId] !== model) return false;
+                deleteTab(editorId, tab);
+                return true;
+            } finally {
+                closingTabs.delete(editorId);
+            }
+        }
+
+        let closingOthers = false;
+
+        async function closeOtherTabs(editorId) {
+            if (closingOthers || !editors[editorId]) return false;
+            closingOthers = true;
+            try {
+                for (const id of Object.keys(editors)) {
+                    if (id === editorId || !editors[id]) continue;
+                    if (!await requestCloseTab(id, tabElements[id])) return false;
+                }
+                switchTab(editorId);
+                return true;
+            } finally {
+                closingOthers = false;
+            }
+        }
+
+        function cycleTabs(direction) {
+            const ids = Object.keys(editors);
+            if (ids.length < 2) return;
+            const current = ids.indexOf(activeEditorId);
+            const next = ((current < 0 ? 0 : current) + direction + ids.length) % ids.length;
+            switchTab(ids[next]);
+        }
+
+        const fileSaveQueues = new Map();
+        let fileSavePipeline = Promise.resolve();
+        const deletingFiles = new Set();
+        const pendingFileRoots = new Set();
+        let activeFileInput = null;
+        let fileContextMenu = null;
+        let fileContextOrigin = null;
+        let activeFileConfirmation = null;
+
+        function refreshFileSource(root, force = false) {
+            pendingFileRoots.delete(root);
+            if (root === 'workspace') {
+                if (force) workspaceSignature = null;
+                return fetchWorkspace();
+            }
+            if (force) scriptsSignature = '';
+            return fetchScripts();
+        }
+
+        function bindSavedTab(editorId, model, root, diskName, content, version) {
+            if (editors[editorId] !== model) return;
+            const previous = editorFiles[editorId];
+            const name = tabFileName(root, diskName);
+            const oldKey = previous.root + ':' + previous.name;
+            if (previous.associated && editorKeys[oldKey] === editorId) delete editorKeys[oldKey];
+            editorFiles[editorId] = { name: name, root: root, associated: true };
+            if (previous.associated && (previous.name !== name || previous.root !== root)) {
+                const replacement = associatedTabIds(previous.root, previous.name)[0];
+                if (replacement) editorKeys[oldKey] = replacement;
+            }
+            editorKeys[root + ':' + name] = editorId;
+            const tab = tabElements[editorId];
+            tab.querySelector('span').textContent = name;
+            editorSaveStates[editorId].version = version;
+            editorSaveStates[editorId].dirty = undefined;
+            updateTabUnsaved(editorId);
+            for (const otherId of associatedTabIds(root, name)) {
+                if (otherId === editorId) continue;
+                const other = editors[otherId];
+                editorSaveStates[otherId].version = other.getValue() === content ? other.getAlternativeVersionId() : null;
+                updateTabUnsaved(otherId);
+            }
+            markTabsDirty();
+        }
+
+        async function saveTab(editorId = activeEditorId, quiet = false) {
+            const model = editors[editorId];
+            if (!model) return false;
+            model.pushStackElement();
+            const content = model.getValue();
+            const version = model.getAlternativeVersionId();
+            const task = fileSavePipeline.catch(() => {}).then(async () => {
+                if (editors[editorId] !== model) return null;
+                const info = editorFiles[editorId];
+                const diskName = info.root === 'scripts' && !/\.(lua|luau|txt)$/.test(info.name) ? info.name + '.lua' : info.name;
+                if (deletingFiles.has(info.root + ':' + diskName)) return null;
+                const sharedTarget = associatedTabIds(info.root, info.name).some(id => id !== editorId);
+                const mode = info.associated && !sharedTarget ? 'update' : 'create';
+                let result = JSON.parse(await pywebview.api.SaveTabFile(info.name, content, info.root, mode));
+                if (result.status === 'conflict') {
+                    const choice = await confirmSaveConflict(result.name);
+                    if (choice === 'cancel') return null;
+                    if (deletingFiles.has(info.root + ':' + diskName)) return null;
+                    result = JSON.parse(await pywebview.api.SaveTabFile(info.name, content, info.root, choice));
+                }
+                if (result.status !== 'saved') throw new Error('The file was not saved');
+                bindSavedTab(editorId, model, info.root, result.name, content, version);
+                return { name: result.name, root: info.root };
+            });
+            fileSavePipeline = task;
+            fileSaveQueues.set(editorId, task);
+            try {
+                const result = await task;
+                if (!result) return false;
+                if (!quiet) {
+                    notify('success', `Saved ${result.name}.`);
+                    refreshFileSource(result.root);
+                }
+                return true;
+            } catch (error) {
+                console.error('Error saving file:', error);
+                notify('error', "Couldn't save your file. Please try again.");
+                return false;
+            } finally {
+                if (fileSaveQueues.get(editorId) === task) fileSaveQueues.delete(editorId);
+            }
+        }
+
+        async function saveAllTabs() {
+            const ids = Object.keys(editors);
+            if (!ids.length) return false;
+            try {
+                for (const id of ids) {
+                    if (!await saveTab(id, true)) return false;
+                }
+                if (Object.keys(editors).some(isTabUnsaved)) {
+                    notify('info', 'Some tabs still have unsaved changes.');
+                    return false;
+                }
+                notify('success', 'Saved all open files.');
+                return true;
+            } finally {
+                fetchScripts();
+                fetchWorkspace();
+            }
+        }
+
+        function showFileConfirmation(titleText, descriptionText, choices) {
+            if (activeFileConfirmation) return Promise.resolve('cancel');
+            closeFileContextMenu();
+            return new Promise(resolve => {
+                const origin = document.activeElement;
+                const dialog = document.createElement('dialog');
+                dialog.className = 'file-confirm-dialog';
+                dialog.setAttribute('role', 'alertdialog');
+                dialog.setAttribute('aria-labelledby', 'file-confirm-title');
+                dialog.setAttribute('aria-describedby', 'file-confirm-description');
+                const body = document.createElement('div');
+                body.className = 'file-confirm-body';
+                const title = document.createElement('h2');
+                title.id = 'file-confirm-title';
+                title.className = 'file-confirm-title';
+                title.textContent = titleText;
+                const description = document.createElement('p');
+                description.id = 'file-confirm-description';
+                description.className = 'file-confirm-description';
+                description.textContent = descriptionText;
+                body.appendChild(title);
+                body.appendChild(description);
+                const actions = document.createElement('div');
+                actions.className = 'file-confirm-actions';
+                const buttons = choices.map(choice => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'file-confirm-' + choice.value;
+                    button.textContent = choice.label;
+                    actions.appendChild(button);
+                    return button;
                 });
+                dialog.appendChild(body);
+                dialog.appendChild(actions);
+                let settled = false;
+                const finish = accepted => {
+                    if (settled) return;
+                    settled = true;
+                    activeFileConfirmation = null;
+                    if (dialog.open) dialog.close();
+                    dialog.remove();
+                    if (origin && origin.isConnected) origin.focus({ preventScroll: true });
+                    resolve(accepted);
+                };
+                activeFileConfirmation = { cancel: () => finish('cancel') };
+                buttons.forEach((button, index) => {
+                    button.addEventListener('click', () => finish(choices[index].value));
+                });
+                dialog.addEventListener('cancel', event => {
+                    event.preventDefault();
+                    finish('cancel');
+                });
+                dialog.addEventListener('close', () => finish('cancel'));
+                dialog.addEventListener('click', event => {
+                    if (event.target !== dialog) return;
+                    const bounds = dialog.getBoundingClientRect();
+                    if (event.clientX < bounds.left || event.clientX > bounds.right ||
+                        event.clientY < bounds.top || event.clientY > bounds.bottom) finish('cancel');
+                });
+                document.body.appendChild(dialog);
+                try {
+                    dialog.showModal();
+                    buttons[0].focus({ preventScroll: true });
+                } catch (error) {
+                    console.error('Error opening confirmation:', error);
+                    finish('cancel');
+                    notify('error', "Couldn't open the confirmation. No action was taken.");
+                }
             });
         }
 
-        function updateUnderline(activeDiv) {
-            underline.style.width = `${activeDiv.clientWidth}px`;
-            underline.style.left = `${activeDiv.offsetLeft}px`;
+        function confirmDeleteFile(name) {
+            return showFileConfirmation(
+                `Delete "${name}"?`,
+                'This permanently removes the file and closes its open tab.',
+                [{ value: 'cancel', label: 'Cancel' }, { value: 'delete', label: 'Delete' }]
+            ).then(choice => choice === 'delete');
+        }
+
+        function confirmSaveConflict(name) {
+            return showFileConfirmation(
+                `"${name}" already exists`,
+                'Overwrite the existing file, or keep both using a numbered filename?',
+                [{ value: 'cancel', label: 'Cancel' }, { value: 'unique', label: 'Keep Both' }, { value: 'overwrite', label: 'Overwrite' }]
+            );
+        }
+
+        function confirmUnsavedTab(name) {
+            return showFileConfirmation(
+                `Save changes to "${name}"?`,
+                'This tab has unsaved changes. Save them before closing, or discard them.',
+                [{ value: 'cancel', label: 'Cancel' }, { value: 'discard', label: 'Discard' }, { value: 'save', label: 'Save' }]
+            );
+        }
+
+        async function deleteStoredFile(file, root) {
+            const key = root + ':' + file.name;
+            if (deletingFiles.has(key)) return false;
+            deletingFiles.add(key);
+            const name = root === 'scripts' ? file.name.replace(/\.lua$/, '') : file.name;
+            try {
+                if (!await confirmDeleteFile(file.name)) return false;
+                await fileSavePipeline.catch(() => {});
+                await pywebview.api.DeleteStoredFile(file.name, root);
+                for (const currentId of associatedTabIds(root, name)) {
+                    if (tabElements[currentId]) deleteTab(currentId, tabElements[currentId]);
+                }
+                refreshFileSource(root, true);
+                notify('success', `Deleted ${file.name}.`);
+                return true;
+            } catch (error) {
+                console.error('Error deleting file:', error);
+                refreshFileSource(root, true);
+                notify('error', "Couldn't delete that file. It may be in use or already removed.");
+                return false;
+            } finally {
+                deletingFiles.delete(key);
+            }
+        }
+
+        function renameAssociatedTabs(root, oldDiskName, newDiskName) {
+            const oldName = tabFileName(root, oldDiskName);
+            const newName = tabFileName(root, newDiskName);
+            const oldKey = root + ':' + oldName;
+            const newKey = root + ':' + newName;
+            const matches = Object.keys(editorFiles).filter(id => {
+                const info = editorFiles[id];
+                return info.associated && info.root === root && info.name === oldName;
+            });
+            if (matches.includes(editorKeys[oldKey])) delete editorKeys[oldKey];
+            for (const id of matches) {
+                editorFiles[id].name = newName;
+                const tab = tabElements[id];
+                if (tab) tab.querySelector('span').textContent = newName;
+                updateTabUnsaved(id);
+            }
+            const others = associatedTabIds(root, newName);
+            const preferred = matches.includes(activeEditorId) ? activeEditorId : (others[0] || null);
+            if (preferred) editorKeys[newKey] = preferred;
+            else delete editorKeys[newKey];
+            markTabsDirty();
+        }
+
+        async function duplicateStoredFile(file, root) {
+            try {
+                const createdName = await pywebview.api.DuplicateStoredFile(file.name, root);
+                refreshFileSource(root, true);
+                notify('success', `Created ${createdName}.`);
+                return true;
+            } catch (error) {
+                console.error('Error duplicating file:', error);
+                notify('error', "Couldn't duplicate that file. Please try again.");
+                return false;
+            }
+        }
+
+        async function revealStoredFile(fileName, root) {
+            try {
+                await pywebview.api.RevealStoredFile(fileName || '', root);
+            } catch (error) {
+                console.error('Error opening Explorer:', error);
+                notify('error', "Couldn't open that location in Explorer.");
+            }
+        }
+
+        function beginRenameFile(file, root) {
+            if (activeFileInput && activeFileInput.isConnected) {
+                activeFileInput.focus();
+                return;
+            }
+            const container = document.querySelector(root === 'workspace' ? '.workspace-files' : '.scripts-files');
+            if (!container) return;
+            const fileDiv = Array.from(container.querySelectorAll('.file')).find(row =>
+                row.title === file.name || (row.querySelector('.file-name') && row.querySelector('.file-name').textContent === file.name)
+            );
+            const labelSpan = fileDiv && fileDiv.querySelector('.file-name');
+            if (!fileDiv || !labelSpan) {
+                notify('info', 'That file is no longer in the list.');
+                return;
+            }
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'file-name-input';
+            input.value = file.name;
+            input.setAttribute('aria-label', 'Rename file; Enter to confirm, Escape to cancel');
+            labelSpan.replaceWith(input);
+            activeFileInput = input;
+
+            const slash = Math.max(input.value.lastIndexOf('/'), input.value.lastIndexOf('\\'));
+            const dot = input.value.lastIndexOf('.');
+            let mode = 'editing';
+
+            const restore = () => {
+                if (input.parentNode) input.replaceWith(labelSpan);
+                if (activeFileInput === input) activeFileInput = null;
+            };
+            const cancel = () => {
+                if (mode !== 'editing') return;
+                mode = 'closed';
+                restore();
+                refreshFileSource(root, true);
+            };
+            const commit = async () => {
+                if (mode !== 'editing') return;
+                const nextName = input.value.trim();
+                if (!nextName || nextName === file.name) {
+                    cancel();
+                    return;
+                }
+                mode = 'committing';
+                input.disabled = true;
+                try {
+                    const renamed = await pywebview.api.RenameStoredFile(file.name, nextName, root);
+                    mode = 'closed';
+                    renameAssociatedTabs(root, file.name, renamed);
+                    restore();
+                    labelSpan.textContent = renamed;
+                    fileDiv.title = renamed;
+                    refreshFileSource(root, true);
+                    notify('success', `Renamed to ${renamed}.`);
+                } catch (error) {
+                    console.error('Error renaming file:', error);
+                    if (mode !== 'committing') return;
+                    mode = 'editing';
+                    input.disabled = false;
+                    input.focus();
+                    if (input.select) input.select();
+                    notify('error', "Couldn't rename that file. Check the name and make sure it doesn't already exist.");
+                }
+            };
+
+            input.addEventListener('blur', () => {
+                if (mode === 'editing') commit();
+            });
+            input.addEventListener('keydown', event => {
+                if (event.isComposing || event.repeat) return;
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancel();
+                    if (sharedEditor) sharedEditor.focus();
+                } else if (event.key === 'Enter') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    commit();
+                }
+            });
+            input.focus();
+            const selectStart = slash >= 0 ? slash + 1 : 0;
+            const rangeEnd = dot > selectStart ? dot : input.value.length;
+            if (input.setSelectionRange) input.setSelectionRange(selectStart, rangeEnd);
+        }
+
+        function onFilesChanged(root) {
+            if (root !== 'scripts' && root !== 'workspace') return;
+            pendingFileRoots.add(root);
+            flushFileChanges();
+        }
+
+        function flushFileChanges() {
+            if (document.hidden || activeNavigationView !== 0) return;
+            for (const root of Array.from(pendingFileRoots)) {
+                if (!document.querySelector(`.${root}-files .file-name-input`)) refreshFileSource(root);
+            }
+        }
+
+        function registerEditorActions(editor) {
+            editor.addAction({
+                id: 'betterincognito.save',
+                label: 'Save File',
+                keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+                contextMenuGroupId: '9_file',
+                contextMenuOrder: 1,
+                run: () => saveTab()
+            });
+            editor.addAction({
+                id: 'betterincognito.saveAll',
+                label: 'Save All Files',
+                keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS],
+                contextMenuGroupId: '9_file',
+                contextMenuOrder: 2,
+                run: () => saveAllTabs()
+            });
+        }
+
+        function beginNewFile(root = 'scripts') {
+            if (activeFileInput && activeFileInput.isConnected) {
+                activeFileInput.focus();
+                return;
+            }
+            const header = document.querySelector(`.folder-header[data-folder="${root}"]`);
+            const container = document.querySelector(root === 'workspace' ? '.workspace-files' : '.scripts-files');
+            if (!header || !container) return;
+            const wrapper = header.parentElement.querySelector('.files-container-wrapper');
+            if (wrapper.classList.contains('collapsed')) toggleFolder(header);
+            const empty = container.querySelector('.files-empty');
+            if (empty) empty.remove();
+            const row = document.createElement('div');
+            row.className = 'file-wrapper';
+            const file = document.createElement('div');
+            file.className = 'file';
+            const input = document.createElement('input');
+            input.className = 'file-name-input';
+            input.placeholder = root === 'workspace' ? 'Filename or folder/file.lua' : 'New script.lua';
+            input.setAttribute('aria-label', 'New filename; Enter to create, Escape to cancel');
+            activeFileInput = input;
+            file.appendChild(input);
+            row.appendChild(file);
+            container.prepend(row);
+            let creating = false;
+            const cancel = () => {
+                if (creating) return;
+                row.remove();
+                if (activeFileInput === input) activeFileInput = null;
+                refreshFileSource(root, true);
+            };
+            input.addEventListener('blur', cancel);
+            input.addEventListener('keydown', async event => {
+                if (event.isComposing) return;
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancel();
+                    return;
+                }
+                if (event.key !== 'Enter' || creating) return;
+                event.preventDefault();
+                event.stopPropagation();
+                let name = input.value.trim();
+                if (!name) return;
+                if (!/\.[^/\\]+$/.test(name)) name += '.lua';
+                creating = true;
+                input.disabled = true;
+                try {
+                    const content = root === 'workspace'
+                        ? await pywebview.api.CreateWorkspaceFile(name)
+                        : await pywebview.api.CreateScriptFile(name);
+                    row.remove();
+                    activeFileInput = null;
+                    await editorReady;
+                    createTab(root === 'scripts' ? name.replace(/\.lua$/, '') : name, content, root);
+                    refreshFileSource(root, true);
+                    sharedEditor.focus();
+                } catch (error) {
+                    console.error('Error creating file:', error);
+                    creating = false;
+                    input.disabled = false;
+                    input.setAttribute('aria-invalid', 'true');
+                    input.focus();
+                    notify('error', "Couldn't create that file. Check the name and make sure it doesn't already exist.");
+                }
+            });
+            input.focus();
+        }
+
+        function closeFileContextMenu(restoreFocus = false) {
+            if (!fileContextMenu) return;
+            fileContextMenu.remove();
+            fileContextMenu = null;
+            const origin = fileContextOrigin;
+            fileContextOrigin = null;
+            if (restoreFocus && origin && origin.isConnected) origin.focus({ preventScroll: true });
+        }
+
+        function showFileContextMenu(event, items) {
+            event.preventDefault();
+            event.stopPropagation();
+            closeFileContextMenu();
+            fileContextOrigin = document.activeElement;
+            const menu = document.createElement('div');
+            menu.className = 'file-context-menu';
+            menu.setAttribute('role', 'menu');
+            menu.setAttribute('aria-label', 'File actions');
+            for (const item of items) {
+                const button = document.createElement(item.separator ? 'div' : 'button');
+                if (item.separator) {
+                    button.className = 'context-separator';
+                    button.setAttribute('role', 'separator');
+                } else {
+                    button.type = 'button';
+                    button.className = 'context-item' + (item.danger ? ' danger' : '');
+                    button.setAttribute('role', 'menuitem');
+                    button.disabled = item.disabled === true;
+                    const label = document.createElement('span');
+                    label.textContent = item.label;
+                    button.appendChild(label);
+                    if (item.shortcut) {
+                        const shortcut = document.createElement('span');
+                        shortcut.className = 'context-shortcut';
+                        shortcut.textContent = item.shortcut;
+                        button.appendChild(shortcut);
+                    }
+                    button.addEventListener('click', () => {
+                        closeFileContextMenu(true);
+                        return Promise.resolve().then(item.run).catch(error => {
+                            console.error('File action failed:', error);
+                            notify('error', "Couldn't complete that action. Please try again.");
+                        });
+                    });
+                }
+                menu.appendChild(button);
+            }
+            fileContextMenu = menu;
+            document.body.appendChild(menu);
+            const x = event.clientX || 8;
+            const y = event.clientY || 38;
+            const bounds = menu.getBoundingClientRect();
+            menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bounds.width - 8))}px`;
+            menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`;
+            const buttons = Array.from(menu.querySelectorAll('button:not(:disabled)'));
+            if (buttons[0]) buttons[0].focus({ preventScroll: true });
+            menu.addEventListener('contextmenu', e => e.preventDefault());
+            menu.addEventListener('keydown', e => {
+                const index = buttons.indexOf(document.activeElement);
+                let next = null;
+                if (e.key === 'ArrowDown') next = (index + 1) % buttons.length;
+                if (e.key === 'ArrowUp') next = (index - 1 + buttons.length) % buttons.length;
+                if (e.key === 'Home') next = 0;
+                if (e.key === 'End') next = buttons.length - 1;
+                if (e.key === 'Escape') closeFileContextMenu(true);
+                if (next !== null && buttons[next]) buttons[next].focus();
+                if (next !== null || e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+                if (e.key === 'Tab') closeFileContextMenu(true);
+            });
+        }
+
+        function handleFileShortcut(event) {
+            if (activeNavigationView !== 0 || !(event.ctrlKey || event.metaKey) || event.altKey) return false;
+            const key = event.key.toLowerCase();
+            const cycling = key === 'tab' || key === 'pagedown' || key === 'pageup';
+            if (!cycling && key !== 's' && key !== 'n' && key !== 'w') return false;
+            if ((key === 'w' || key === 'pagedown') && event.shiftKey) return false;
+            if (key === 'pageup' && !event.shiftKey) return false;
+            event.preventDefault();
+            event.stopPropagation();
+            if (activeFileConfirmation || (activeFileInput && event.target === activeFileInput)) return true;
+            if (event.repeat && !cycling) return true;
+            closeFileContextMenu();
+            if (cycling) {
+                cycleTabs((key === 'pageup' || (key === 'tab' && event.shiftKey)) ? -1 : 1);
+            } else if (key === 's') {
+                if (event.shiftKey) saveAllTabs();
+                else saveTab();
+            } else if (key === 'w') {
+                requestCloseTab(activeEditorId);
+            } else {
+                createTab();
+            }
+            return true;
+        }
+
+        document.addEventListener('keydown', handleFileShortcut, true);
+        document.addEventListener('pointerdown', event => {
+            if (fileContextMenu && !fileContextMenu.contains(event.target)) closeFileContextMenu();
+        }, true);
+        window.addEventListener('blur', () => closeFileContextMenu());
+        window.addEventListener('resize', () => closeFileContextMenu());
+        document.addEventListener('scroll', event => {
+            if (fileContextMenu && !fileContextMenu.contains(event.target)) closeFileContextMenu();
+        }, true);
+
+        tabsContainer.addEventListener('contextmenu', event => {
+            const tab = event.target.closest('.tab');
+            const id = tab ? tab.getAttribute('data-editor-id') : activeEditorId;
+            const items = [
+                { label: 'New Tab', shortcut: 'Ctrl+N', run: () => createTab() },
+                { separator: true },
+                { label: 'Save', shortcut: 'Ctrl+S', disabled: !editors[id], run: () => saveTab(id) },
+                { label: 'Save All', shortcut: 'Ctrl+Shift+S', disabled: !Object.keys(editors).length, run: () => saveAllTabs() }
+            ];
+            if (tab) {
+                items.push(
+                    { separator: true },
+                    { label: 'Close Tab', shortcut: 'Ctrl+W', run: () => requestCloseTab(id, tab) },
+                    { label: 'Close Other Tabs', disabled: Object.keys(editors).length < 2, run: () => closeOtherTabs(id) }
+                );
+            }
+            showFileContextMenu(event, items);
+        });
+
+        tabsContainer.addEventListener('mousedown', event => {
+            if (event.button === 1 && event.target.closest('.tab')) event.preventDefault();
+        });
+
+        tabsContainer.addEventListener('auxclick', event => {
+            if (event.button !== 1) return;
+            const tab = event.target.closest('.tab');
+            if (!tab) return;
+            event.preventDefault();
+            const id = tab.getAttribute('data-editor-id');
+            requestCloseTab(id, tab);
+        });
+
+        tabsContainer.addEventListener('wheel', event => {
+            if (event.ctrlKey || tabsContainer.scrollWidth <= tabsContainer.clientWidth) return;
+            const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+            if (!delta) return;
+            event.preventDefault();
+            tabsContainer.scrollLeft += delta;
+        }, { passive: false });
+
+        function explorerRootAt(event) {
+            const section = event.target.closest('.folder-section');
+            if (section) return section.querySelector('.folder-header').dataset.folder;
+            let root = 'scripts';
+            folderHeaders.forEach(header => {
+                const bounds = header.getBoundingClientRect();
+                if (bounds.height > 0 && event.clientY >= bounds.top) root = header.dataset.folder;
+            });
+            return root;
+        }
+
+        leftContainer.addEventListener('contextmenu', event => {
+            const root = explorerRootAt(event);
+            const container = event.target.closest('.files-container');
+            const row = event.target.closest('.file');
+            const data = container && fileContainers.get(container);
+            const file = data && row && data.get(row);
+            const name = file && tabFileName(root, file.name);
+            const id = file && editorKeys[root + ':' + name];
+            const items = [];
+            if (file) {
+                items.push(
+                    { label: 'Open', disabled: !!file.binary, run: () => openStoredFile(file, root) },
+                    { label: 'Save', shortcut: 'Ctrl+S', disabled: !editors[id], run: () => saveTab(id) },
+                    { separator: true },
+                    { label: 'Rename', run: () => beginRenameFile(file, root) },
+                    { label: 'Duplicate', run: () => duplicateStoredFile(file, root) },
+                    { label: 'Reveal in Explorer', run: () => revealStoredFile(file.name, root) },
+                    { separator: true },
+                    { label: 'Delete', danger: true, run: () => deleteStoredFile(file, root) },
+                    { separator: true }
+                );
+            }
+            items.push({ label: root === 'workspace' ? 'New File' : 'New Script', run: () => beginNewFile(root) });
+            if (root !== 'workspace') {
+                items.push({ label: 'New Tab', shortcut: 'Ctrl+N', run: () => createTab() });
+            }
+            items.push({ label: 'Open Folder in Explorer', run: () => revealStoredFile('', root) });
+            items.push(
+                { separator: true },
+                { label: 'Save All', shortcut: 'Ctrl+Shift+S', disabled: !Object.keys(editors).length, run: () => saveAllTabs() }
+            );
+            showFileContextMenu(event, items);
+        });
+
+        const fileContainers = new WeakMap();
+
+        function openStoredFile(file, source) {
+            if (source === 'workspace' && file.binary) {
+                notify('info', "This file can't be opened in the editor.");
+                return;
+            }
+            const name = source === 'scripts' ? file.name.replace(/\.lua$/, '') : file.name;
+            createTab(name, file.content, source);
+        }
+
+        function bindFileContainer(container, source) {
+            let fileData = fileContainers.get(container);
+            if (fileData) return fileData;
+            fileData = new WeakMap();
+            fileContainers.set(container, fileData);
+            container.addEventListener('click', function(event) {
+                const target = event.target;
+                const fileDiv = target && target.closest ? target.closest('.file') : null;
+                if (!fileDiv || !container.contains(fileDiv)) return;
+                const fileObj = fileData.get(fileDiv);
+                if (!fileObj) return;
+                openStoredFile(fileObj, source);
+            });
+            return fileData;
+        }
+
+        function renderFiles(filesArray, container, source) {
+            if (!container || container.querySelector('.file-name-input')) return false;
+            const fileData = bindFileContainer(container, source);
+            container.innerHTML = '';
+            if (filesArray.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'files-empty';
+                empty.textContent = source === 'workspace' ? 'No workspace files' : 'No scripts yet';
+                container.appendChild(empty);
+                return true;
+            }
+            const fragment = document.createDocumentFragment();
+            filesArray.forEach(fileObj => {
+                const fileWrapper = document.createElement('div');
+                fileWrapper.className = 'file-wrapper';
+
+                const fileDiv = document.createElement('div');
+                fileDiv.className = 'file';
+                fileDiv.title = fileObj.name;
+                fileData.set(fileDiv, fileObj);
+
+                const icon = document.createElement('span');
+                icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>';
+                fileDiv.appendChild(icon);
+
+                const textNode = document.createElement('span');
+                textNode.className = 'file-name';
+                textNode.textContent = fileObj.name;
+                fileDiv.appendChild(textNode);
+
+                fileWrapper.appendChild(fileDiv);
+                fragment.appendChild(fileWrapper);
+            });
+            container.appendChild(fragment);
+            return true;
+        }
+
+        let scriptsSignature = '';
+
+        function fetchScripts() {
+            if (document.querySelector('.scripts-files .file-name-input')) return Promise.resolve();
+            if (scriptsFetching) {
+                scriptsRefreshQueued = true;
+                return Promise.resolve();
+            }
+            scriptsFetching = true;
+            return pywebview.api.FetchStoredScripts().then(files => {
+                if (files === scriptsSignature) return;
+                if (renderFiles(JSON.parse(files), document.querySelector('.scripts-files'), 'scripts') !== false) {
+                    scriptsSignature = files;
+                }
+            }).catch(error => {
+                console.error('Error fetching scripts:', error);
+            }).finally(() => {
+                scriptsFetching = false;
+                if (scriptsRefreshQueued) {
+                    scriptsRefreshQueued = false;
+                    fetchScripts();
+                }
+            });
+        }
+
+        let workspaceSignature = null;
+
+        function fetchWorkspace() {
+            if (document.querySelector('.workspace-files .file-name-input')) return Promise.resolve();
+            if (workspaceFetching) {
+                workspaceRefreshQueued = true;
+                return Promise.resolve();
+            }
+            workspaceFetching = true;
+            return pywebview.api.FetchWorkspaceFiles(workspaceSignature).then(response => {
+                const result = JSON.parse(response);
+                if (result.files === null) return;
+                if (renderFiles(result.files, document.querySelector('.workspace-files'), 'workspace') !== false) {
+                    workspaceSignature = result.signature;
+                }
+            }).catch(error => {
+                console.error('Error fetching workspace files:', error);
+            }).finally(() => {
+                workspaceFetching = false;
+                if (workspaceRefreshQueued) {
+                    workspaceRefreshQueued = false;
+                    fetchWorkspace();
+                }
+            });
+        }
+
+        function setActiveNavigation(activeDiv) {
+            topIsland.forEach(div => {
+                div.classList.toggle('active', div === activeDiv);
+            });
+        }
+
+        function setNavigationView(index) {
+            const views = [mainBackground, hubBackground, settingsBackground];
+            if (index < 0 || index >= views.length || index === activeNavigationView) return;
+            activeNavigationView = index;
+            setActiveNavigation(topIsland[index]);
+            customDropdownInstances.forEach(instance => instance.close(false));
+            views.forEach((view, i) => {
+                const active = i === index;
+                view.classList.toggle('view-inactive', !active);
+                view.inert = !active;
+                view.setAttribute('aria-hidden', String(!active));
+            });
+            if (index === 0) {
+                layoutActiveEditor();
+                flushFileChanges();
+            } else if (index === 1) {
+                onHubViewShown();
+            }
         }
 
         const firstIcon = topIsland[0];
-        updateUnderline(firstIcon);
+        setActiveNavigation(firstIcon);
 
         topIsland.forEach((div, index) => {
+            div.tabIndex = 0;
             div.addEventListener('click', function() {
-                currentIndex = index;
-                updateUnderline(this);
-
-                setTimeout(() => {
-                    underline.style.width = `${this.clientWidth}px`;
-                }, 150);
-
-                if (index === 0) {
-                    mainBackground.style.display = 'flex';
-                    settingsBackground.style.display = 'none';
-                } else if (index === 1) {
-                    mainBackground.style.display = 'none';
-                    settingsBackground.style.display = 'flex';
+                setNavigationView(index);
+            });
+            div.addEventListener('keydown', function(event) {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setNavigationView(index);
                 }
             });
         });
+
+        const customDropdownInstances = new Set();
+
+        function createCustomDropdown(root, config) {
+            const options = config.options || [];
+            let currentValue = config.value;
+            let isOpen = false;
+            let highlightIndex = Math.max(0, options.findIndex(o => o.value === currentValue));
+
+            root.classList.add('ui-dropdown');
+
+            const trigger = document.createElement('button');
+            trigger.type = 'button';
+            trigger.className = 'ui-dropdown-trigger';
+            trigger.setAttribute('aria-haspopup', 'listbox');
+            trigger.setAttribute('aria-expanded', 'false');
+            if (config.ariaLabel) trigger.setAttribute('aria-label', config.ariaLabel);
+
+            const label = document.createElement('span');
+            label.className = 'ui-dropdown-label';
+            const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            chevron.setAttribute('class', 'ui-dropdown-chevron');
+            chevron.setAttribute('viewBox', '0 0 24 24');
+            chevron.setAttribute('fill', 'none');
+            chevron.setAttribute('stroke', 'currentColor');
+            chevron.setAttribute('stroke-width', '2');
+            chevron.setAttribute('stroke-linecap', 'round');
+            chevron.setAttribute('stroke-linejoin', 'round');
+            chevron.setAttribute('aria-hidden', 'true');
+            const chevronPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            chevronPath.setAttribute('d', 'm9 18 6-6-6-6');
+            chevron.appendChild(chevronPath);
+
+            trigger.appendChild(label);
+            trigger.appendChild(chevron);
+
+            const menu = document.createElement('div');
+            menu.className = 'ui-dropdown-menu';
+            menu.setAttribute('role', 'listbox');
+            if (config.ariaLabel) menu.setAttribute('aria-label', config.ariaLabel);
+
+            const optionButtons = options.map((option, index) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'ui-dropdown-option';
+                btn.id = `${root.id || 'dropdown'}-option-${index}`;
+                btn.setAttribute('role', 'option');
+                btn.textContent = option.label;
+                btn.tabIndex = -1;
+                btn.addEventListener('click', event => {
+                    event.stopPropagation();
+                    chooseOption(index);
+                });
+                btn.addEventListener('mouseenter', () => {
+                    if (isOpen) setHighlight(index);
+                });
+                menu.appendChild(btn);
+                return btn;
+            });
+
+            root.appendChild(trigger);
+            root.appendChild(menu);
+
+            function renderSelection() {
+                const selected = options.find(o => o.value === currentValue) || options[0];
+                label.textContent = selected ? selected.label : '';
+                optionButtons.forEach((btn, index) => {
+                    const active = options[index].value === currentValue;
+                    btn.classList.toggle('selected', active);
+                    btn.setAttribute('aria-selected', String(active));
+                });
+            }
+
+            function setHighlight(index) {
+                if (!options.length) return;
+                highlightIndex = ((index % options.length) + options.length) % options.length;
+                optionButtons.forEach((btn, i) => btn.classList.toggle('highlighted', i === highlightIndex));
+                trigger.setAttribute('aria-activedescendant', optionButtons[highlightIndex].id);
+            }
+
+            function onDocPointerDown(event) {
+                if (!root.contains(event.target)) closeMenu(false);
+            }
+
+            function openMenu(index) {
+                if (isOpen) return;
+                customDropdownInstances.forEach(instance => {
+                    if (instance !== api) instance.close(false);
+                });
+                isOpen = true;
+                root.classList.add('open');
+                trigger.setAttribute('aria-expanded', 'true');
+                const selectedIndex = typeof index === 'number' ? index : options.findIndex(o => o.value === currentValue);
+                setHighlight(selectedIndex >= 0 ? selectedIndex : 0);
+                document.addEventListener('pointerdown', onDocPointerDown, true);
+            }
+
+            function closeMenu(returnFocus = false) {
+                if (!isOpen) return;
+                isOpen = false;
+                root.classList.remove('open');
+                trigger.setAttribute('aria-expanded', 'false');
+                trigger.removeAttribute('aria-activedescendant');
+                optionButtons.forEach(btn => btn.classList.remove('highlighted'));
+                document.removeEventListener('pointerdown', onDocPointerDown, true);
+                if (returnFocus) trigger.focus({ preventScroll: true });
+            }
+
+            function chooseOption(index) {
+                const option = options[index];
+                if (!option) return;
+                const changed = option.value !== currentValue;
+                currentValue = option.value;
+                renderSelection();
+                closeMenu(true);
+                if (changed && typeof config.onChange === 'function') config.onChange(currentValue);
+            }
+
+            trigger.addEventListener('click', () => {
+                if (isOpen) closeMenu(false);
+                else openMenu();
+            });
+
+            trigger.addEventListener('keydown', event => {
+                if (!isOpen) {
+                    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openMenu();
+                    }
+                    return;
+                }
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End' ||
+                    event.key === 'Enter' || event.key === ' ' || event.key === 'Escape' || event.key === 'Tab') {
+                    event.stopPropagation();
+                }
+                switch (event.key) {
+                    case 'ArrowDown':
+                        event.preventDefault();
+                        setHighlight(highlightIndex + 1);
+                        break;
+                    case 'ArrowUp':
+                        event.preventDefault();
+                        setHighlight(highlightIndex - 1);
+                        break;
+                    case 'Home':
+                        event.preventDefault();
+                        setHighlight(0);
+                        break;
+                    case 'End':
+                        event.preventDefault();
+                        setHighlight(options.length - 1);
+                        break;
+                    case 'Enter':
+                    case ' ':
+                        event.preventDefault();
+                        chooseOption(highlightIndex);
+                        break;
+                    case 'Escape':
+                        event.preventDefault();
+                        closeMenu(true);
+                        break;
+                    case 'Tab':
+                        closeMenu(false);
+                        break;
+                }
+            });
+
+            renderSelection();
+            const api = {
+                open: openMenu,
+                close: closeMenu,
+                get value() { return currentValue; },
+                set(value) {
+                    if (options.some(o => o.value === value)) {
+                        currentValue = value;
+                        renderSelection();
+                    }
+                }
+            };
+            customDropdownInstances.add(api);
+            return api;
+        }
+
+        const hubGrid = document.getElementById('hubGrid');
+        const hubSearchInput = document.getElementById('hubSearch');
+        const hubPagination = document.getElementById('hubPagination');
+        const hubPageNumbers = document.getElementById('hubPageNumbers');
+        const hubPrevPage = document.getElementById('hubPrevPage');
+        const hubNextPage = document.getElementById('hubNextPage');
+
+        const hubState = {
+            provider: 'scriptblox',
+            query: '',
+            sort: 'recent',
+            page: 1,
+            totalPages: 1,
+            items: [],
+            hasMore: false,
+            loading: false,
+            loadedOnce: false,
+            error: '',
+            requestId: 0,
+            pageCache: new Map(),
+            viewCache: new Map()
+        };
+
+        const hubProviderDropdown = createCustomDropdown(document.getElementById('hubProviderDropdown'), {
+            ariaLabel: 'Provider',
+            value: hubState.provider,
+            options: [
+                { value: 'scriptblox', label: 'Script Blox' },
+                { value: 'robloxscripts', label: 'Roblox Scripts' }
+            ],
+            onChange: nextProvider => selectHubProvider(nextProvider)
+        });
+        const hubSortDropdown = createCustomDropdown(document.getElementById('hubSortDropdown'), {
+            ariaLabel: 'Sort scripts',
+            value: hubState.sort,
+            options: [
+                { value: 'recent', label: 'Recent' },
+                { value: 'popular', label: 'Popular' }
+            ],
+            onChange: nextSort => {
+                if (hubSearchTimer) {
+                    clearTimeout(hubSearchTimer);
+                    hubSearchTimer = null;
+                }
+                hubState.sort = nextSort;
+                hubState.query = hubSearchInput.value.trim().slice(0, 80);
+                loadHubScripts(1);
+            }
+        });
+
+        function hubCacheGet(map, key) {
+            const entry = map.get(key);
+            if (!entry) return null;
+            if (Date.now() - entry.time > 45000) {
+                map.delete(key);
+                return null;
+            }
+            return entry.data;
+        }
+
+        function hubCacheSet(map, key, data) {
+            if (map.size >= 40) map.delete(map.keys().next().value);
+            map.set(key, { time: Date.now(), data });
+        }
+
+        function hubViewKey() {
+            return `${hubState.provider}|${hubState.query.toLowerCase()}|${hubState.sort}`;
+        }
+
+        function saveHubView() {
+            if (!hubState.items.length) return;
+            hubCacheSet(hubState.viewCache, hubViewKey(), {
+                items: hubState.items,
+                page: hubState.page,
+                totalPages: hubState.totalPages,
+                hasMore: hubState.hasMore
+            });
+        }
+
+        function hubPageTokens() {
+            const page = hubState.page;
+            const last = Math.max(1, hubState.totalPages);
+            const set = new Set([1, last]);
+            for (let i = page - 2; i <= page + 2; i++) {
+                if (i >= 1 && i <= last) set.add(i);
+            }
+            const nums = [...set].sort((a, b) => a - b);
+            const tokens = [];
+            for (let i = 0; i < nums.length; i++) {
+                if (i > 0 && nums[i] - nums[i - 1] > 1) tokens.push('ellipsis');
+                tokens.push(nums[i]);
+            }
+            return tokens;
+        }
+
+        function updateHubChrome() {
+            const hasNext = hubState.hasMore || hubState.page < hubState.totalPages;
+            hubPagination.hidden = hubState.items.length === 0 && !hubState.loading;
+            hubPrevPage.disabled = hubState.loading || hubState.page <= 1;
+            hubNextPage.disabled = hubState.loading || !hasNext;
+            hubPageNumbers.textContent = '';
+            for (const token of hubPageTokens()) {
+                if (token === 'ellipsis') {
+                    const span = document.createElement('span');
+                    span.className = 'hub-page-ellipsis';
+                    span.textContent = '\u2026';
+                    hubPageNumbers.appendChild(span);
+                } else {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'hub-page-btn hub-page-num' + (token === hubState.page ? ' active' : '');
+                    btn.textContent = String(token);
+                    if (token === hubState.page) btn.setAttribute('aria-current', 'page');
+                    btn.disabled = hubState.loading;
+                    btn.addEventListener('click', () => {
+                        if (!hubState.loading && token !== hubState.page) loadHubScripts(token);
+                    });
+                    hubPageNumbers.appendChild(btn);
+                }
+            }
+        }
+
+        function showHubMessage(text, withRetry) {
+            hubGrid.textContent = '';
+            const box = document.createElement('div');
+            box.className = 'hub-status-box';
+            const label = document.createElement('span');
+            label.textContent = text;
+            box.appendChild(label);
+            if (withRetry) {
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'hub-action-btn';
+                retry.textContent = 'Try again';
+                retry.addEventListener('click', () => loadHubScripts(hubState.page || 1, true));
+                box.appendChild(retry);
+            }
+            hubGrid.appendChild(box);
+        }
+
+        function buildHubCard(item) {
+            const card = document.createElement('div');
+            card.className = 'hub-card';
+
+            const media = document.createElement('div');
+            media.className = 'hub-card-media';
+            const fallback = document.createElement('div');
+            fallback.className = 'hub-card-fallback';
+            fallback.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>';
+            media.appendChild(fallback);
+            if (typeof item.image === 'string' && /^https?:\/\//i.test(item.image)) {
+                const img = document.createElement('img');
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                img.referrerPolicy = 'no-referrer';
+                img.alt = '';
+                img.addEventListener('error', () => img.remove());
+                img.src = item.image;
+                media.appendChild(img);
+            }
+            card.appendChild(media);
+
+            const body = document.createElement('div');
+            body.className = 'hub-card-body';
+            const title = document.createElement('div');
+            title.className = 'hub-card-title';
+            title.textContent = item.title;
+            body.appendChild(title);
+
+            const tags = document.createElement('div');
+            tags.className = 'hub-card-tags';
+            const addTag = (text, extraClass) => {
+                if (!text) return;
+                const tag = document.createElement('span');
+                tag.className = 'hub-tag' + (extraClass ? ' ' + extraClass : '');
+                tag.textContent = text;
+                tag.title = text;
+                tags.appendChild(tag);
+            };
+            addTag(item.gameName);
+            addTag(item.badge, (item.badge === 'Key' || item.badge === 'Paid') ? 'key' : '');
+            addTag(item.viewsText);
+            if (tags.children.length) body.appendChild(tags);
+
+            const desc = document.createElement('div');
+            desc.className = 'hub-card-desc';
+            desc.textContent = item.description || item.gameName || 'Community script';
+            body.appendChild(desc);
+
+            const actions = document.createElement('div');
+            actions.className = 'hub-card-actions';
+            const openBtn = document.createElement('button');
+            openBtn.type = 'button';
+            openBtn.className = 'hub-card-btn';
+            openBtn.textContent = 'Open';
+            const execBtn = document.createElement('button');
+            execBtn.type = 'button';
+            execBtn.className = 'hub-card-btn primary';
+            execBtn.textContent = 'Execute';
+            openBtn.addEventListener('click', () => handleHubOpen(item, openBtn, execBtn));
+            execBtn.addEventListener('click', () => handleHubExecute(item, openBtn, execBtn));
+            actions.appendChild(openBtn);
+            actions.appendChild(execBtn);
+            body.appendChild(actions);
+
+            card.appendChild(body);
+            return card;
+        }
+
+        function renderHubList() {
+            hubGrid.classList.toggle('loading', hubState.loading && hubState.items.length > 0);
+            if (!hubState.items.length) {
+                if (hubState.loading) showHubMessage('Loading scripts...', false);
+                else if (hubState.error) showHubMessage(hubState.error, true);
+                else showHubMessage('No scripts found. Try a different search or provider.', false);
+                return;
+            }
+            if (hubState.loading) return;
+            hubGrid.textContent = '';
+            const fragment = document.createDocumentFragment();
+            for (const item of hubState.items) fragment.appendChild(buildHubCard(item));
+            hubGrid.appendChild(fragment);
+        }
+
+        async function loadHubScripts(page = 1, force = false) {
+            if (typeof pywebview === 'undefined' || !pywebview.api) return;
+            page = Math.max(1, Math.floor(Number(page) || 1));
+            const viewKey = hubViewKey();
+            const cached = !force ? hubCacheGet(hubState.pageCache, `${viewKey}|${page}`) : null;
+            const reqId = ++hubState.requestId;
+            if (cached) {
+                hubState.loading = false;
+                hubState.error = '';
+                hubState.page = cached.page || page;
+                hubState.items = cached.items;
+                hubState.hasMore = cached.hasMore;
+                hubState.totalPages = cached.totalPages || hubState.page;
+                hubState.loadedOnce = true;
+                updateHubChrome();
+                renderHubList();
+                hubGrid.scrollTop = 0;
+                saveHubView();
+                return;
+            }
+            hubState.loading = true;
+            hubState.error = '';
+            if (!hubState.items.length) hubState.page = page;
+            updateHubChrome();
+            renderHubList();
+            try {
+                const raw = await pywebview.api.FetchHubScripts(hubState.provider, hubState.query, page, hubState.sort);
+                const result = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                if (reqId !== hubState.requestId) return;
+                if (!result || !result.success) throw new Error((result && result.message) || "Couldn't load scripts.");
+                const items = Array.isArray(result.items) ? result.items : [];
+                const totalPages = Math.max(1, Number(result.totalPages) || (result.hasMore ? page + 1 : page));
+                hubCacheSet(hubState.pageCache, `${viewKey}|${page}`, { items, hasMore: !!result.hasMore, totalPages, page: result.page || page });
+                hubState.items = items;
+                hubState.hasMore = !!result.hasMore;
+                hubState.totalPages = totalPages;
+                hubState.page = result.page || page;
+                hubState.loadedOnce = true;
+                hubGrid.scrollTop = 0;
+            } catch (error) {
+                if (reqId !== hubState.requestId) return;
+                hubState.error = String((error && error.message) || "Couldn't load scripts. Check your connection and try again.");
+                hubState.items = [];
+            } finally {
+                if (reqId === hubState.requestId) {
+                    hubState.loading = false;
+                    updateHubChrome();
+                    renderHubList();
+                    if (!hubState.error) saveHubView();
+                }
+            }
+        }
+
+        function onHubViewShown() {
+            updateHubChrome();
+            if (!hubState.loadedOnce && !hubState.loading) loadHubScripts(1);
+        }
+
+        function selectHubProvider(nextProvider) {
+            if (!nextProvider || nextProvider === hubState.provider) return;
+            if (hubSearchTimer) {
+                clearTimeout(hubSearchTimer);
+                hubSearchTimer = null;
+            }
+            saveHubView();
+            hubState.provider = nextProvider;
+            hubState.query = hubSearchInput.value.trim().slice(0, 80);
+            hubState.page = 1;
+            hubState.totalPages = 1;
+            hubState.error = '';
+            hubState.items = [];
+            hubState.hasMore = false;
+            const saved = hubCacheGet(hubState.viewCache, hubViewKey());
+            if (saved) {
+                hubState.requestId++;
+                hubState.loading = false;
+                hubState.items = saved.items;
+                hubState.page = saved.page;
+                hubState.totalPages = saved.totalPages || saved.page;
+                hubState.hasMore = saved.hasMore;
+                hubState.loadedOnce = true;
+                updateHubChrome();
+                renderHubList();
+            } else {
+                hubState.loadedOnce = false;
+                loadHubScripts(1);
+            }
+        }
+
+        let hubSearchTimer = null;
+
+        function submitHubSearch(force = false) {
+            const nextQuery = hubSearchInput.value.trim().slice(0, 80);
+            if (!force && nextQuery === hubState.query) return;
+            hubState.query = nextQuery;
+            loadHubScripts(1, force);
+        }
+
+        hubPrevPage.addEventListener('click', () => {
+            if (!hubState.loading && hubState.page > 1) loadHubScripts(hubState.page - 1);
+        });
+        hubNextPage.addEventListener('click', () => {
+            if (!hubState.loading && (hubState.hasMore || hubState.page < hubState.totalPages)) loadHubScripts(hubState.page + 1);
+        });
+        hubSearchInput.addEventListener('input', () => {
+            if (hubSearchTimer) clearTimeout(hubSearchTimer);
+            hubSearchTimer = setTimeout(() => {
+                hubSearchTimer = null;
+                submitHubSearch(false);
+            }, 350);
+        });
+        hubSearchInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                if (hubSearchTimer) {
+                    clearTimeout(hubSearchTimer);
+                    hubSearchTimer = null;
+                }
+                submitHubSearch(true);
+            } else if (event.key === 'Escape') {
+                if (hubSearchTimer) {
+                    clearTimeout(hubSearchTimer);
+                    hubSearchTimer = null;
+                }
+                hubSearchInput.value = '';
+                submitHubSearch(true);
+            }
+        });
+
+        function getHubScriptContent(item) {
+            if (item._content) return Promise.resolve(item._content);
+            if (!item._contentPromise) {
+                item._contentPromise = pywebview.api.FetchHubScriptSource(item.provider, item.slug, item.loader || '')
+                    .then(raw => {
+                        const result = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                        if (!result || !result.success || !result.content) throw new Error((result && result.message) || "Couldn't load this script.");
+                        item._content = String(result.content);
+                        return item._content;
+                    })
+                    .catch(error => {
+                        item._contentPromise = null;
+                        throw error;
+                    });
+            }
+            return item._contentPromise;
+        }
+
+        function hubTabLabel(title) {
+            const clean = String(title || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').slice(0, 34).trim();
+            return clean || 'Script';
+        }
+
+        async function handleHubOpen(item, openBtn, execBtn) {
+            if (openBtn.disabled) return;
+            openBtn.disabled = true;
+            execBtn.disabled = true;
+            openBtn.textContent = 'Opening...';
+            try {
+                const content = await getHubScriptContent(item);
+                setNavigationView(0);
+                await editorReady;
+                let editorId = createTab(undefined, content, 'scripts', false);
+                if (editorId && typeof editorId.then === 'function') editorId = await editorId;
+                if (editorId && editorFiles[editorId] && tabElements[editorId]) {
+                    const tab = tabElements[editorId];
+                    const span = tab.querySelector('span');
+                    if (span) {
+                        const label = hubTabLabel(item.title);
+                        editorFiles[editorId].name = label;
+                        span.textContent = label;
+                        updateTabUnsaved(editorId);
+                    }
+                    switchTab(editorId);
+                }
+            } catch (error) {
+                console.error('Error opening hub script:', error);
+                notify('error', (error && error.message) || "Couldn't open this script.");
+            } finally {
+                openBtn.disabled = false;
+                execBtn.disabled = false;
+                openBtn.textContent = 'Open';
+            }
+        }
+
+        async function handleHubExecute(item, openBtn, execBtn) {
+            if (execBtn.disabled) return;
+            openBtn.disabled = true;
+            execBtn.disabled = true;
+            execBtn.textContent = 'Running...';
+            try {
+                const content = await getHubScriptContent(item);
+                const raw = await pywebview.api.ExecuteScript(content);
+                const result = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                refreshStatus();
+                if (result && result.success) {
+                    notify('success', 'Script executed.');
+                    fetchWorkspace();
+                } else if (!result || typeof result.success === 'undefined') {
+                    notify('error', "Couldn't run this script. Check that you're attached and try again.");
+                }
+            } catch (error) {
+                refreshStatus();
+                console.error('Error executing hub script:', error);
+                notify('error', (error && error.message) || "Couldn't run this script. Check your connection and try again.");
+            } finally {
+                openBtn.disabled = false;
+                execBtn.disabled = false;
+                execBtn.textContent = 'Execute';
+            }
+        }
+
+        updateHubChrome();
 
         window.addEventListener('pywebviewready', function () {
             pywebview.api.FetchAppVersion().then((version) => {
                 versionLabel.innerHTML = `v${version}`
             })
 
-            fetchScripts();
+            pywebview.api.WatchFiles().catch(error => {
+                console.error('Error starting file watcher:', error);
+                notify('error', "Couldn't watch your files. Restart the app to try again.");
+            }).finally(() => {
+                fetchScripts();
+                fetchWorkspace();
+            });
             
             setTimeout(() => pywebview.api.FetchIDEData().then((data) => {
                 const apiData = JSON.parse(data);
@@ -1990,29 +4135,39 @@ content=r"""
 
             
             setInterval(() => {
-                const tabsData = [];
-                document.querySelectorAll('.tab').forEach(tab => {
-                    const editorId = tab.getAttribute('data-editor-id');
+                if (document.hidden || !tabsDirty || tabsSaving) return;
+                const tabsData = Object.keys(editors).map(editorId => {
                     const editor = editors[editorId];
-                    const content = editor.getValue();
-                    const tabName = tab.querySelector('span').textContent;
-                    tabsData.push({ name: tabName, content: content });
+                    const tab = tabElements[editorId];
+                    const tabName = tab ? tab.querySelector('span').textContent : editorId;
+                    const fileInfo = editorFiles[editorId] || { name: tabName, root: 'scripts' };
+                    return { name: tabName, content: editor.getValue(), root: fileInfo.root,
+                        fileName: fileInfo.associated ? fileInfo.name : null };
                 });
-
-                pywebview.api.SaveTabs(JSON.stringify(tabsData));
+                tabsSaving = true;
+                const revision = tabsRevision;
+                pywebview.api.SaveTabs(JSON.stringify(tabsData)).then(() => {
+                    if (tabsRevision === revision) tabsDirty = false;
+                }).catch(error => {
+                    console.error('Error saving tabs:', error);
+                }).finally(() => {
+                    tabsSaving = false;
+                });
             }, 5000);
 
-            pywebview.api.LoadTabs().then((tabsJson) => {
+            Promise.all([pywebview.api.LoadTabs(), editorReady]).then(([tabsJson]) => {
                 const response = JSON.parse(tabsJson);
                 const tabs = response.tabs;
 
                 if (response.count > 0) {
                     tabs.forEach(tab => {
-                        createTab(tab.name, tab.content);
+                        createTab(typeof tab.fileName === 'string' ? tab.fileName : undefined, tab.content, tab.root, tab.saved === true, true);
                     });
+                    tabsDirty = false;
+                    tabsRevision = 0;
                 } else {
                     console.log('No saved tabs to load');
-                    createTab('Tab 1', 'print("BETTER INCOGNITO V3 ON TOP!!")')
+                    createTab();
                 }
             }).catch(error => {
                 console.log('Error loading tabs:', error);
@@ -2034,29 +4189,29 @@ content=r"""
             if (attachButton) {
                 attachButton.addEventListener('click', function() {
                     if (injectionState) {
-                        showNotification("Already attached!", "BetterIncognito V3");
+                        notify("info", "Already attached to Roblox.");
                         return;
                     }
 
                     injecting = true;
-                    setStatus('busy', 'Attaching...');
+                    setStatus('busy');
 
                     pywebview.api.InitInject().then(response => {
                         const result = JSON.parse(response);
                         injecting = false;
-                        if (result.message == "Successfully attached!") {
+                        if (result.success) {
                             injectionState = true;
-                            setStatus('on', 'Attached');
+                            setStatus('on');
                         } else {
                             injectionState = false;
-                            setStatus('', 'Not attached');
+                            setStatus('');
                         }
-                        showNotification(result.message, "BetterIncognito V3");
+                        notify(result.success ? "success" : "error", result.message);
                     }).catch(error => {
                         injecting = false;
                         injectionState = false;
-                        setStatus('', 'Not attached');
-                        showNotification("Failed to attach due to an error.", "BetterIncognito V3");
+                        setStatus('');
+                        notify("error", "Couldn't attach to Roblox. Restart Roblox and try again.");
                     });
                 });
             }
@@ -2064,133 +4219,17 @@ content=r"""
             if (executeButton) {
                 executeButton.addEventListener('click', function() {
                     const activeEditor = editors[activeEditorId];
-                    pywebview.api.ExecuteScript(activeEditor.getValue()).then(() => refreshStatus());
-                });
-            }
-
-            if (newFile) {
-                newFile.addEventListener('click', function() {
-                    const container = document.querySelector('.files-container');
-                    const fileWrapper = document.createElement('div');
-                    fileWrapper.className = 'file-wrapper';
-
-                    const fileDiv = document.createElement('div');
-                    fileDiv.className = 'file';
-
-                    fileDiv.insertAdjacentHTML('beforeend', fileIconSvg);
-
-                    const input = document.createElement('input');
-                    input.type = 'text';
-                    input.placeholder = '';
-                    input.className = 'file-name-input';
-                    fileDiv.appendChild(input);
-                    input.focus()
-
-                    fileWrapper.appendChild(fileDiv);
-                    container.appendChild(fileWrapper);
-
-                    function finalizeFile(fileName) {
-                        const ffName = fileName + '.lua';
-                        if (!editors.hasOwnProperty(ffName)) {
-                            createTab(ffName);
-                        } else {
-                            switchTab(ffName);
-                        }
-                        pywebview.api.CreateScriptFile(ffName)
-                        input.replaceWith(document.createTextNode(ffName));
-
-                    }
-
-                    input.addEventListener('blur', function() {
-                        const fileName = input.value.trim();
-                        if (fileName) {
-                            finalizeFile(fileName);
-                        } else {
-                            fileWrapper.remove();
-                        }
-                    });
-
-                    input.addEventListener('keypress', function(event) {
-                        if (event.key === 'Enter') {
-                            const fileName = input.value.trim();
-                            if (fileName) {
-                                finalizeFile(fileName);
-                            } else {
-                                fileWrapper.remove();
-                            }
-                        }
+                    pywebview.api.ExecuteScript(activeEditor.getValue()).then(() => {
+                        refreshStatus();
+                        fetchWorkspace();
+                    }).catch(() => {
+                        refreshStatus();
+                        notify("error", "Couldn't run your script. Restart Roblox and try again.");
                     });
                 });
             }
+
         });
-
-        if (saveFile) {
-            saveFile.addEventListener('click', function() {
-                if (activeEditorId !== null && editors.hasOwnProperty(activeEditorId)) {
-                    const activeEditor = editors[activeEditorId];
-                    const content = activeEditor.getValue();
-                    const fileName = activeEditorId;
-
-                    pywebview.api.SaveScriptFile(fileName, content)
-                        .then(() => {
-                            console.log('File saved successfully');
-                        })
-                        .catch(error => {
-                            console.error('Error saving file:', error);
-                        });
-                } else {
-                    console.log('No active editor to save');
-                }
-                setTimeout(() => {
-                    fetchScripts();
-                }, 2000);
-            });
-        }
-
-        if (saveAll) {
-            saveAll.addEventListener('click', function() {
-                const filesToSave = [];
-                Object.keys(editors).forEach(editorId => {
-                    const editor = editors[editorId];
-                    const content = editor.getValue();
-                    filesToSave.push({ fileName: editorId, content: content });
-                });
-
-                pywebview.api.SaveAllScripts(filesToSave)
-                    .then(() => {
-                        console.log('All files saved successfully');
-                    })
-                    .catch(error => {
-                        console.error('Error saving files:', error);
-                    });
-
-                setTimeout(() => {
-                    fetchScripts();
-                }, 2000);
-            });
-        }
-
-        if (undoButton) {
-            undoButton.addEventListener('click', function() {
-                if (activeEditorId !== null && editors.hasOwnProperty(activeEditorId)) {
-                    const activeEditor = editors[activeEditorId];
-                    activeEditor.trigger('keyboard', 'undo', null);
-                } else {
-                    console.log('No active editor to undo');
-                }
-            });
-        }
-
-        if (redoButton) {
-            redoButton.addEventListener('click', function() {
-                if (activeEditorId !== null && editors.hasOwnProperty(activeEditorId)) {
-                    const activeEditor = editors[activeEditorId];
-                    activeEditor.trigger('keyboard', 'redo', null);
-                } else {
-                    console.log('No active editor to redo');
-                }
-            });
-        }
 
         if (minimize) {
             minimize.addEventListener('click', function() {
@@ -2216,93 +4255,115 @@ content=r"""
             });
         }
 
-        folderArrow.addEventListener('click', function() {
-            if (filesContainer.classList.contains('collapsed')) {
-                filesContainer.classList.remove('collapsed');
-                folderArrow.classList.remove('rotated');
+        const folderAnimations = new WeakMap();
 
-                filesContainer.style.maxHeight = '250px';
-            } else {
-                filesContainer.classList.add('collapsed');
-                folderArrow.classList.add('rotated');
-                filesContainer.style.maxHeight = null;
+        function toggleFolder(header) {
+            const section = header.parentElement;
+            const wrapper = section.querySelector('.files-container-wrapper');
+            if (!wrapper) return;
+            const sections = Array.from(section.parentElement.children);
+            const positions = sections.map(item => item.getBoundingClientRect().top);
+            sections.forEach(item => {
+                const animation = folderAnimations.get(item);
+                if (animation) animation.cancel();
+            });
+            const reveal = folderAnimations.get(wrapper);
+            if (reveal) reveal.cancel();
+
+            const collapsed = wrapper.classList.toggle('collapsed');
+            wrapper.inert = collapsed;
+            header.setAttribute('aria-expanded', String(!collapsed));
+            const arrow = header.querySelector('.folder-arrow');
+            if (arrow) arrow.classList.toggle('rotated', !collapsed);
+            if (reduceMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+            const offsets = sections.map((item, index) => positions[index] - item.getBoundingClientRect().top);
+            sections.forEach((item, index) => {
+                if (Math.abs(offsets[index]) < 0.5) return;
+                folderAnimations.set(item, item.animate([
+                    { transform: `translateY(${offsets[index]}px)` },
+                    { transform: 'translateY(0)' }
+                ], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }));
+            });
+            if (!collapsed) {
+                folderAnimations.set(wrapper, wrapper.animate([
+                    { opacity: 0, transform: 'translateY(-4px)', clipPath: 'inset(0 0 100% 0)' },
+                    { opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0)' }
+                ], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' }));
             }
+        }
+
+        folderHeaders.forEach(header => {
+            header.setAttribute('aria-expanded', 'true');
+            header.addEventListener('click', () => toggleFolder(header));
         });
 
-        function showNotification(message, title) {
-            if (message.includes('detached!')) {
+        let activeNotification = null;
+        let notificationDismissTimer = null;
+        let notificationRemoveTimer = null;
+        const notificationKinds = {
+            error: true,
+            success: true,
+            warning: true,
+            info: true
+        };
+
+        function notify(type, message) {
+            const requested = String(type || 'info').toLowerCase();
+            const kind = requested === 'warn' ? 'warning' : (notificationKinds[requested] ? requested : 'info');
+            const text = String(message ?? '').trim();
+            if (!text) return;
+            if (text.includes('detached!')) {
                 injectionState = false;
             }
 
-            const notification = document.createElement('div');
-            notification.className = 'notification';
-
-            const titleElement = document.createElement('div');
-            titleElement.className = 'notification-title';
-            titleElement.textContent = title || 'BetterIncognito V3';
-
-            const messageElement = document.createElement('div');
-            messageElement.className = 'notification-message';
-            messageElement.textContent = message;
-
-            notification.appendChild(titleElement);
-            notification.appendChild(messageElement);
-            document.body.appendChild(notification);
-
-            setTimeout(() => {
-                notification.classList.add('show');
-            }, 10);
-
-            setTimeout(() => {
-                notification.classList.add('hide');
-                setTimeout(() => {
-                    notification.classList.remove('show');
-                    notification.style.animation = 'hideNotification 0.8s forwards';
-                    setTimeout(() => document.body.removeChild(notification), 800);
-                }, 300);
-            }, 3000);
-        }
-
-        function handleCategoryInteract() {
-            if (this instanceof Element) { 
-                const cIndex = Array.from(settingCategories).indexOf(this);
-                const cHeader = settingHeaders[cIndex];
-
-                if (cHeader) {
-                    const hTop = cHeader.getBoundingClientRect().top;
-                    const cTop = settingsContainer.getBoundingClientRect().top;
-                    const sTarget = settingsContainer.scrollTop + hTop - cTop - 10;
-
-                    settingsContainer.scrollTo({
-                        top: sTarget,
-                        behavior: 'smooth'
-                    });
-                }
+            if (notificationDismissTimer) {
+                clearTimeout(notificationDismissTimer);
+                notificationDismissTimer = null;
             }
-
-            let chIndex = -1;
-            let minDisTop = Infinity;
-
-            settingHeaders.forEach((header, index) => {
-                const rect = header.getBoundingClientRect();
-                const topDis = rect.top - settingsContainer.getBoundingClientRect().top;
-
-                if (topDis > 0 && topDis < minDisTop) {
-                    minDisTop = topDis;
-                    chIndex = index;
-                }
-            });
-
-            settingCategories.forEach((category, index) => {
-                if (index === chIndex) {
-                    category.classList.add('active');
-                } else {
-                    category.classList.remove('active');
-                }
-            });
+            if (notificationRemoveTimer) {
+                clearTimeout(notificationRemoveTimer);
+                notificationRemoveTimer = null;
+            }
+            let notification = activeNotification;
+            const entering = !notification || !notification.isConnected || notification.classList.contains('hide');
+            if (!notification || !notification.isConnected) {
+                notification = document.createElement('div');
+                notification.className = 'notification';
+                notification.setAttribute('role', 'status');
+                notification.setAttribute('aria-live', 'polite');
+                notification.setAttribute('aria-atomic', 'true');
+                const messageElement = document.createElement('div');
+                messageElement.className = 'notification-message';
+                notification.appendChild(messageElement);
+                document.body.appendChild(notification);
+                activeNotification = notification;
+            }
+            const messageElement = notification.querySelector('.notification-message');
+            if (messageElement.textContent !== text) messageElement.textContent = text;
+            Object.keys(notificationKinds).forEach(value => notification.classList.remove(value));
+            notification.classList.add(kind);
+            if (entering) {
+                notification.classList.remove('hide');
+                notification.classList.add('show');
+            }
+            const hold = Math.min(7000, Math.max({ success: 2200, info: 3400, warning: 4200, error: 4800 }[kind], text.length * 40));
+            notificationDismissTimer = setTimeout(() => {
+                notificationDismissTimer = null;
+                if (activeNotification !== notification) return;
+                notification.classList.remove('show');
+                notification.classList.add('hide');
+                notificationRemoveTimer = setTimeout(() => {
+                    notificationRemoveTimer = null;
+                    if (activeNotification !== notification) return;
+                    notification.remove();
+                    activeNotification = null;
+                }, 140);
+            }, hold);
         }
 
         function setAnimDuration(speed) {
+            reduceMotion = speed !== 'restore';
             const skipUrls = [
                 'https://fonts.googleapis.com/css',
                 'https://cdnjs.cloudflare.com'
@@ -2351,190 +4412,212 @@ content=r"""
             }
         }
 
-        settingCategories.forEach(category => {
-            category.addEventListener('click', handleCategoryInteract);
-        });
+        function applyEditorSetting(key, enabled) {
+            if (!sharedEditor) return;
+            switch (key) {
+                case 'luaSuggestions':
+                    sharedEditor.updateOptions({ quickSuggestions: enabled, suggestOnTriggerCharacters: enabled });
+                    break;
+                case 'minimap':
+                    sharedEditor.updateOptions({ minimap: { enabled } });
+                    break;
+                case 'smoothCursor':
+                    sharedEditor.updateOptions({ cursorSmoothCaretAnimation: enabled });
+                    break;
+                case 'smoothScroll':
+                    sharedEditor.updateOptions({ smoothScrolling: enabled });
+                    break;
+            }
+        }
 
-        settingsContainer.addEventListener('scroll', handleCategoryInteract);
-        
-        settingsButton.addEventListener('click', function() {
-            settingsBackground.style.display = 'block';
-            settingsBackground.style.opacity = 1;
-        });
-        
-        // for type 2 buttons
         settingsType2Buttons.forEach(button => {
+            button.type = 'button';
+            const settingKey = button.getAttribute('data-setting');
+            setToggleVisual(button, settingKey ? editorSettingDefaults[settingKey] : false);
             button.addEventListener('click', function() {
-                const settingOption = button.closest('.setting-option');
-                const settingTitle = settingOption.querySelector('.settings-title').textContent.trim();
-                const currentState = button.getAttribute('data-enabled') === 'true';
-
-                button.setAttribute('data-enabled', `${!currentState}`);
-                button.style.backgroundColor = currentState ? '' : '#B2EC5D'; 
-
-                switch (settingTitle) {
-                    // General
-                    case 'Top Most':
-                        if (currentState) {
-                            pywebview.api.topMost("disable")
-                        } else {
-                            pywebview.api.topMost("enable")
-                        }
+                const nextState = button.getAttribute('data-enabled') !== 'true';
+                setToggleVisual(button, nextState);
+                if (settingKey) {
+                    applyEditorSetting(settingKey, nextState);
+                    return;
+                }
+                switch (button.getAttribute('data-action')) {
+                    case 'topMost':
+                        pywebview.api.topMost(nextState ? 'enable' : 'disable');
                         break;
-                    case 'Lock Window Size':
-                        if (currentState) {
-                            toggleWindowResize(false);
-                        } else {
-                            toggleWindowResize(true);
-                        }
+                    case 'lockSize':
+                        toggleWindowResize(nextState);
                         break;
-                    case 'Reduce Animations':
-                        if (currentState) {
-                            console.log("restoring")
-                            setAnimDuration("restore");
-                        } else {
-                            console.log("removng")
-                            setAnimDuration("0.001s");
-                        }
+                    case 'reduceAnimations':
+                        setAnimDuration(nextState ? '0.001s' : 'restore');
                         break;
-
-                        
-                    // Layout
-                    case 'Lua Language Server':
-                        if (currentState) {
-                            // disabled
-                        } else {
-                            // enabled
-                        }
-                        break;
-                    case 'Minimap':
-                        Object.keys(editors).forEach(editorId => {
-                            const editor = editors[editorId];
-                            if (editor) {
-                                editor.updateOptions({
-                                    minimap: { enabled: !currentState }
-                                });
-                            }
-                        });
-                        break;
-                    case 'Smooth Cursor':
-                        if (currentState) {
-                            // disabled
-                        } else {
-                            // enabled
-                        }
-                        break;
-                    case 'Smooth Scroll':
-                        if (currentState) {
-                            // disabled
-                        } else {
-                            // enabled
-                        }
-                        break;
-                    default:
-                        console.log('No action for:', settingTitle);
                 }
             });
+        });
+
+        if (fontSizeSlider) {
+            fontSizeSlider.addEventListener('input', () => {
+                const size = Math.min(28, Math.max(10, Number(fontSizeSlider.value) || editorSettingDefaults.fontSize));
+                const valueLabel = fontSizeSlider.parentElement.querySelector('.slider-value');
+                if (valueLabel) valueLabel.textContent = `${size}px`;
+                if (sharedEditor) sharedEditor.updateOptions({ fontSize: size });
+            });
+        }
+
+        if (resetEditorSettingsButton) {
+            resetEditorSettingsButton.addEventListener('click', () => {
+                settingsType2Buttons.forEach(button => {
+                    const settingKey = button.getAttribute('data-setting');
+                    setToggleVisual(button, settingKey ? editorSettingDefaults[settingKey] : false);
+                    if (settingKey) applyEditorSetting(settingKey, editorSettingDefaults[settingKey]);
+                });
+                pywebview.api.topMost('disable');
+                toggleWindowResize(false);
+                setAnimDuration('restore');
+                if (fontSizeSlider) {
+                    fontSizeSlider.value = String(editorSettingDefaults.fontSize);
+                    const valueLabel = fontSizeSlider.parentElement.querySelector('.slider-value');
+                    if (valueLabel) valueLabel.textContent = `${editorSettingDefaults.fontSize}px`;
+                    if (sharedEditor) sharedEditor.updateOptions({ fontSize: editorSettingDefaults.fontSize });
+                }
+                notify('info', 'Settings reset to defaults.');
+            });
+        }
+
+        function layoutActiveEditor() {
+            if (!sharedEditor || document.hidden || activeNavigationView !== 0) return;
+            const width = editorContainer.clientWidth;
+            const height = editorContainer.clientHeight;
+            if (!width || !height || (width === editorWidth && height === editorHeight)) return;
+            editorWidth = width;
+            editorHeight = height;
+            sharedEditor.layout({ width, height });
+        }
+
+        const editorResizeObserver = new ResizeObserver(() => {
+            if (windowResizeFrame) return;
+            windowResizeFrame = requestAnimationFrame(() => {
+                windowResizeFrame = null;
+                layoutActiveEditor();
+            });
+        });
+        editorResizeObserver.observe(editorContainer);
+        window.addEventListener('beforeunload', () => {
+            if (activeFileConfirmation) activeFileConfirmation.cancel();
+            if (notificationDismissTimer) clearTimeout(notificationDismissTimer);
+            if (notificationRemoveTimer) clearTimeout(notificationRemoveTimer);
+            editorResizeObserver.disconnect();
+            if (windowResizeFrame) cancelAnimationFrame(windowResizeFrame);
+            if (sharedEditor) {
+                sharedEditor.setModel(null);
+                sharedEditor.dispose();
+            }
+            Object.keys(editors).forEach(id => {
+                if (editorSubscriptions[id]) editorSubscriptions[id].dispose();
+                editors[id].dispose();
+            });
+        });
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) {
+                layoutActiveEditor();
+                flushFileChanges();
+            }
         });
 
         window.addEventListener('resize', function() {
-            const activeDiv = topIsland[currentIndex];
-            updateUnderline(activeDiv);
-
-            Object.keys(editors).forEach(function(editorId) {
-                if (editors[editorId]) {
-                    editors[editorId].layout();
-                }
+            if (windowResizeFrame) return;
+            windowResizeFrame = requestAnimationFrame(() => {
+                windowResizeFrame = null;
+                layoutActiveEditor();
             });
         });
 
-        (function() {
-            var initialX = 0;
-            var initialY = 0;
+        let dragRequestPending = false;
 
-            function onMouseMove(ev) {
-                var x = ev.screenX - initialX;
-                var y = ev.screenY - initialY;
-                pywebview._bridge.call('pywebviewMoveWindow', [x, y], 'move');
-            }
+        function beginWindowDrag(event) {
+            if (event.button !== 0 || activeFileConfirmation || dragRequestPending) return;
+            if (event.target.closest('#minimize, #close, .top-navigation, button, input, textarea, select, a, [role="button"]')) return;
+            if (!window.pywebview || !window.pywebview.api) return;
+            event.preventDefault();
+            event.stopPropagation();
+            dragRequestPending = true;
+            Promise.resolve().then(() => window.pywebview.api.startDrag()).catch(error => {
+                console.error('Error starting window drag:', error);
+            }).finally(() => {
+                dragRequestPending = false;
+            });
+        }
 
-            function onMouseUp() {
-                window.removeEventListener('mousemove', onMouseMove);
-                window.removeEventListener('mouseup', onMouseUp);
-            }
-
-            function onMouseDown(ev) {
-                initialX = ev.clientX;
-                initialY = ev.clientY;
-                window.addEventListener('mouseup', onMouseUp);
-                window.addEventListener('mousemove', onMouseMove);
-            }
-
-            document.querySelectorAll('#minimize, #close, .top-island > div').forEach(el => el.addEventListener('mousedown', ev => ev.stopPropagation()));
-
-            dragRegion.addEventListener('mousedown', onMouseDown);
-        })();
+        dragRegion.addEventListener('mousedown', beginWindowDrag);
+        dragRegion.addEventListener('dragstart', event => event.preventDefault());
 
         handles.forEach(handle => {
             document.getElementById(`${handle}-handle`).addEventListener('mousedown', function(event) {
-                console.log(resizeState)
-                if (event.which === 1 && !resizeState) { 
+                if (event.which === 1 && !resizeState) {
+                    event.preventDefault();
+                    event.stopPropagation();
                     window.pywebview.api.startResize(handle);
                 }
             });
         });
 
+        function setSidebarMode(mode) {
+            if (sidebarMode === mode) return;
+            sidebarMode = mode;
+            const show = mode === 'full';
+            leftContainer.style.overflow = show ? 'visible' : 'hidden';
+            folderHeaders.forEach(header => {
+                header.style.display = show ? 'flex' : 'none';
+            });
+            document.querySelectorAll('.files-container-wrapper').forEach(wrapper => {
+                wrapper.style.display = show ? '' : 'none';
+            });
+        }
+
+        function applySidebarResize() {
+            sidebarResizeFrame = null;
+            const previousWidth = currentWidth;
+            const newWidth = sidebarResizeX - sidebarLeft;
+            if (newWidth > 270) {
+                leftContainer.style.width = newWidth + 'px';
+                currentWidth = newWidth;
+                setSidebarMode('full');
+            } else if (newWidth > 130) {
+                leftContainer.style.width = '270px';
+                currentWidth = 270;
+                setSidebarMode('full');
+            } else {
+                leftContainer.style.width = '94px';
+                currentWidth = 94;
+                setSidebarMode('collapsed');
+            }
+            if (currentWidth !== previousWidth) {
+                layoutActiveEditor();
+            }
+        }
+
         function initResize(e) {
             currentWidth = parseInt(leftContainer.style.width, 10) || leftContainer.offsetWidth;
+            sidebarLeft = leftContainer.getBoundingClientRect().left;
+            sidebarResizeX = e.clientX;
             window.addEventListener('mousemove', startResizing, false);
             window.addEventListener('mouseup', stopResizing, false);
         }
 
         function startResizing(e) {
-            const newWidth = e.clientX - leftContainer.getBoundingClientRect().left;
-            if (newWidth > 270) {
-                leftContainer.style.width = newWidth + 'px';
-                currentWidth = newWidth;
-                leftContainer.style.overflow = 'visible';
-            }  else if (newWidth > 130) {
-                leftContainer.style.width = '270px';
-                currentWidth = 270;
-                leftContainer.style.overflow = 'visible';
-                if (infoContainer && fileSystemButtons && folderHeader && fileWrapper) {
-                    infoContainer.querySelectorAll('h2, span').forEach(element => {
-                        element.style.display = 'flex';
-                    });
-                    fileSystemButtons.style.display = 'flex';
-                    folderHeader.style.display = 'flex';
-                    fileWrapper.style.display = 'flex';
-                } else {
-                    console.log("Visible Error");
-                }
-            } else if (newWidth < 130) {
-                leftContainer.style.width = '94px';
-                currentWidth = 94;
-                leftContainer.style.overflow = 'hidden';
-                if (infoContainer && fileSystemButtons && folderHeader && fileWrapper) {
-                    infoContainer.querySelectorAll('h2, span').forEach(element => {
-                        element.style.display = 'none';
-                    });
-                    fileSystemButtons.style.display = 'none';
-                    folderHeader.style.display = 'none';
-                    fileWrapper.style.display = 'none';
-                } else {
-                    console.log("None Error");
-                }
-            }
-            Object.keys(editors).forEach(function(editorId) {
-                if (editors[editorId]) {
-                    editors[editorId].layout();
-                }
-            });
+            sidebarResizeX = e.clientX;
+            if (!sidebarResizeFrame) sidebarResizeFrame = requestAnimationFrame(applySidebarResize);
         }
 
         function stopResizing(e) {
             window.removeEventListener('mousemove', startResizing, false);
             window.removeEventListener('mouseup', stopResizing, false);
+            if (sidebarResizeFrame) {
+                cancelAnimationFrame(sidebarResizeFrame);
+                sidebarResizeFrame = null;
+                sidebarResizeX = e.clientX;
+                applySidebarResize();
+            }
         }
 
         resizeHandle.addEventListener('mousedown', initResize, false);
