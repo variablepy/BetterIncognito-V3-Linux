@@ -47,8 +47,8 @@ failneedle = "Requested module experienced an error"
 requirebypass = 0xB60
 
 listenerscript = """
-local http = game:GetService("HttpService")
-local coregui = game:GetService("CoreGui")
+local http = bi.rawgame:GetService("HttpService")
+local coregui = bi.rawgame:GetService("CoreGui")
 
 local serverurl = "http://127.0.0.1:SERVERPORT"
 local generation = GENERATION

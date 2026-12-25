@@ -1236,7 +1236,7 @@ bi.addfunc("getscripthash", function(script)
 				local unique = "bihash" .. string.gsub(tostring(os.clock()), "%.", "") .. tostring(math.random(100000, 999999))
 				local okplace = pcall(function()
 					script.Name = unique
-					script.Parent = game:GetService("Workspace")
+					script.Parent = bi.rawgame:GetService("Workspace")
 				end)
 				if okplace then
 					local okbyte, tempbytecode = pcall(getbytecode, script)

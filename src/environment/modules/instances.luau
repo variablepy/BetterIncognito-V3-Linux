@@ -1,7 +1,7 @@
 bi.addfunc("getinstances", function()
 	local results = {}
 	pcall(function()
-		for _, item in ipairs(game:GetDescendants()) do
+		for _, item in ipairs(bi.rawgame:GetDescendants()) do
 			table.insert(results, item)
 		end
 	end)
@@ -65,7 +65,7 @@ bi.addfunc("getnilinstances", function()
 		push(value)
 	end
 	local ok, hit = pcall(function()
-		return game:GetDescendants()
+		return bi.rawgame:GetDescendants()
 	end)
 	if ok and type(hit) == "table" then
 		for _, item in ipairs(hit) do
@@ -78,7 +78,7 @@ end)
 bi.addfunc("getloadedmodules", function()
 	local results = {}
 	local ok, hit = pcall(function()
-		return game:GetDescendants()
+		return bi.rawgame:GetDescendants()
 	end)
 	if ok and type(hit) == "table" then
 		for _, item in ipairs(hit) do
@@ -96,7 +96,7 @@ bi.addfunc("getrunningscripts", function()
 	local scripts = {}
 	local modules = {}
 	local ok, hit = pcall(function()
-		return game:GetDescendants()
+		return bi.rawgame:GetDescendants()
 	end)
 	if ok and type(hit) == "table" then
 		for _, item in ipairs(hit) do
@@ -121,10 +121,10 @@ bi.addfunc("getscripts", function()
 	local results = {}
 	local seen = {}
 	local okGui, coreGui = pcall(function()
-		return game:GetService("CoreGui")
+		return bi.rawgame:GetService("CoreGui")
 	end)
 	local okPackages, corePackages = pcall(function()
-		return game:GetService("CorePackages")
+		return bi.rawgame:GetService("CorePackages")
 	end)
 	local getinstances = bi.getfunc("getinstances")
 	if type(getinstances) ~= "function" then

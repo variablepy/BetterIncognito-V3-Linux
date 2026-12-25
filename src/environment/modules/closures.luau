@@ -54,7 +54,7 @@ end
 
 local function coregui()
 	local ok, service = pcall(function()
-		return game:GetService("CoreGui")
+		return bi.rawgame:GetService("CoreGui")
 	end)
 	if ok then
 		return service

@@ -1,4 +1,5 @@
 local bi = {}
+bi.rawgame = game
 
 bi.name = "BetterIncognito V3"
 bi.version = "3.0"
@@ -81,7 +82,7 @@ function bi.finish()
 end
 
 function bi.httpPost(path, payload, timeout)
-	local service = game:GetService("HttpService")
+	local service = bi.rawgame:GetService("HttpService")
 	local running = coroutine.running()
 	local done = false
 	local status = 0
