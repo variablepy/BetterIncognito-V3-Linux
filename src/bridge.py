@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import socket
 import ssl
@@ -182,11 +183,17 @@ class workspace:
         shutil.rmtree(target)
         return True
 
-    def listfiles(self, path):
+    def listfiles(self, path, recursive=False):
         target = self.resolve(path)
         if not os.path.isdir(target):
             raise denied("no such folder: " + str(path))
-        return sorted(self.relative(os.path.join(target, name)) for name in os.listdir(target))
+        if not recursive:
+            return sorted(self.relative(os.path.join(target, name)) for name in os.listdir(target))
+        result = []
+        for root, dirs, files in os.walk(target):
+            for name in dirs + files:
+                result.append(self.relative(os.path.join(root, name)))
+        return sorted(result)
 
     def contentdir(self):
         if sys.platform == "win32":
@@ -518,7 +525,10 @@ def sendrequest(payload):
         requested = urllib.request.Request(url, data=encoded, headers=headers, method=method)
         with urllib.request.urlopen(requested, timeout=30) as response:
             raw = response.read()
-            text = raw.decode("utf-8", "replace")
+            if response.headers.get("Content-Encoding", "").lower() == "gzip":
+                import gzip as _gzip
+                raw = _gzip.decompress(raw)
+            text = base64.b64encode(raw).decode("ascii")
             answer = {
                 "Success": 200 <= response.status < 400,
                 "Body": text,
@@ -529,7 +539,7 @@ def sendrequest(payload):
             return (answer, False)
     except urllib.error.HTTPError as problem:
         raw = problem.read()
-        text = raw.decode("utf-8", "replace")
+        text = base64.b64encode(raw).decode("ascii")
         answer = {
             "Success": False,
             "Body": text,
@@ -545,6 +555,31 @@ def sendrequest(payload):
         return ({"Success": False, "Body": str(problem), "StatusCode": 0,
                  "StatusMessage": "", "Headers": {}}, True)
 
+def cryptrandom(size):
+    if isinstance(size, bool) or not isinstance(size, int) or size < 0 or size > 1048576:
+        raise denied("crypt.random: invalid size")
+    return base64.b64encode(secrets.token_bytes(size)).decode("ascii")
+
+def gethwid():
+    import platform
+    import uuid
+
+    machine_id = ""
+    for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                machine_id = handle.read().strip()
+            if machine_id:
+                break
+        except OSError:
+            continue
+    if not machine_id:
+        try:
+            machine_id = str(uuid.getnode())
+        except Exception:
+            machine_id = platform.node()
+    seed = str(machine_id) + "|" + platform.node() + "|" + platform.system() + "|" + platform.machine()
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 def setclipboard(text):
     if not isinstance(text, str) or not text:
         raise denied("setclipboard: expected a string")
@@ -572,20 +607,112 @@ def setclipboard(text):
             return "ok"
         problem = "exit " + str(result.returncode)
     raise denied("setclipboard: clipboard unavailable (" + problem + ")")
+def _console_instance():
+    try:
+        from ui.interface import BetterIncognitoInterface
+    except Exception:
+        try:
+            from src.ui.interface import BetterIncognitoInterface
+        except Exception:
+            return None
+    return getattr(BetterIncognitoInterface, "instance", None)
+
+
+def rconsolecreate():
+    instance = _console_instance()
+    if instance is not None:
+        try:
+            instance.interface_api.ConsoleCreate()
+        except Exception:
+            pass
+    return "ok"
+
+
+def rconsoledestroy():
+    instance = _console_instance()
+    if instance is not None:
+        try:
+            instance.interface_api.ConsoleDestroy()
+        except Exception:
+            pass
+    return "ok"
+
+
+def rconsoleshow():
+    instance = _console_instance()
+    if instance is not None:
+        try:
+            instance.interface_api.ConsoleShow()
+        except Exception:
+            pass
+    return "ok"
+
+
+def rconsolehidden():
+    instance = _console_instance()
+    if instance is None:
+        return True
+    try:
+        return bool(instance.interface_api.ConsoleHidden())
+    except Exception:
+        return True
+
+
+def rconsoleprint(text, kind="output"):
+    instance = _console_instance()
+    if instance is not None:
+        try:
+            instance.interface_api.ConsolePrint(str(text), kind)
+        except Exception:
+            pass
+    return "ok"
+
+
+def rconsolesettitle(title):
+    instance = _console_instance()
+    if instance is not None:
+        try:
+            instance.interface_api.ConsoleSetTitle(str(title))
+        except Exception:
+            pass
+    return "ok"
+
+
+def rconsoleclear():
+    instance = _console_instance()
+    if instance is not None:
+        try:
+            instance.interface_api.ConsoleClear()
+        except Exception:
+            pass
+    return "ok"
+
 
 routes = {
-    "readfile": lambda body: vault.readfile(body.get("path", "")).decode("utf-8", "replace"),
-    "writefile": lambda body: "ok" if vault.writefile(body.get("path", ""), body.get("data", "")) else "fail",
-    "appendfile": lambda body: "ok" if vault.appendfile(body.get("path", ""), body.get("data", "")) else "fail",
+    "readfile": lambda body: base64.b64encode(vault.readfile(body.get("path", ""))).decode("ascii"),
+    "writefile": lambda body: "ok" if vault.writefile(body.get("path", ""), base64.b64decode(body.get("data", "")) if body.get("encoding") == "base64" else body.get("data", "")) else "fail",
+    "appendfile": lambda body: "ok" if vault.appendfile(body.get("path", ""), base64.b64decode(body.get("data", "")) if body.get("encoding") == "base64" else body.get("data", "")) else "fail",
     "isfile": lambda body: "true" if vault.isfile(body.get("path", "")) else "false",
     "isfolder": lambda body: "true" if vault.isfolder(body.get("path", "")) else "false",
     "makefolder": lambda body: "ok" if vault.makefolder(body.get("path", "")) else "fail",
     "delfile": lambda body: "ok" if vault.delfile(body.get("path", "")) else "fail",
     "delfolder": lambda body: "ok" if vault.delfolder(body.get("path", "")) else "fail",
-    "listfiles": lambda body: "\n".join(vault.listfiles(body.get("path", ""))),
+    "listfiles": lambda body: "\n".join(vault.listfiles(body.get("path", ""), bool(body.get("recursive", False)))),
     "getcustomasset": lambda body: vault.getcustomasset(body.get("path", "")),
     "request": lambda body: json.dumps(sendrequest(body)[0]),
     "setclipboard": lambda body: setclipboard(body.get("text", "")),
+    "crypt_random": lambda body: cryptrandom(body.get("size", 0)),
+    "gethwid": lambda body: gethwid(),
+    "rconsolecreate": lambda body: rconsolecreate(),
+    "rconsoledestroy": lambda body: rconsoledestroy(),
+    "rconsoleshow": lambda body: rconsoleshow(),
+    "rconsolehidden": lambda body: "true" if rconsolehidden() else "false",
+    "rconsoleprint": lambda body: rconsoleprint(body.get("text", "")),
+    "rconsoleinfo": lambda body: rconsoleprint(body.get("text", ""), "info"),
+    "rconsolewarn": lambda body: rconsoleprint(body.get("text", ""), "warning"),
+    "rconsoleerr": lambda body: rconsoleprint(body.get("text", ""), "error"),
+    "rconsolesettitle": lambda body: rconsolesettitle(body.get("title", "")),
+    "rconsoleclear": lambda body: rconsoleclear(),
 }
 
 class handler(BaseHTTPRequestHandler):
@@ -705,9 +832,12 @@ class handler(BaseHTTPRequestHandler):
             return
         query = self.path.split("?", 1)[1] if "?" in self.path else ""
         name = ""
+        chunkname = ""
         for pair in query.split("&"):
             if pair.startswith("c="):
                 name = urllib.parse.unquote(pair[2:])
+            elif pair.startswith("n="):
+                chunkname = urllib.parse.unquote(pair[2:])
         if not name:
             self.send(400, "a module name is required")
             return
@@ -722,7 +852,7 @@ class handler(BaseHTTPRequestHandler):
         if len(source) > 4 * 1024 * 1024:
             self.send(413, "script is too large")
             return
-        ok, detail = runner.fill(name, source)
+        ok, detail = runner.fill(name, source, chunkname)
         if not ok:
             self.send(422, str(detail))
             return
@@ -834,6 +964,23 @@ class handler(BaseHTTPRequestHandler):
             name = self.path[4:].split("?")[0].strip("/")
             if name in ("ws_connect", "ws_send", "ws_poll", "ws_close"):
                 self.dows(name, body)
+                return
+            if name in ("writefile", "appendfile") and "?" in self.path:
+                from urllib.parse import unquote, parse_qs
+
+                query = self.path.split("?", 1)[1]
+                params = parse_qs(query)
+                path = unquote(params.get("path", [""])[0])
+                try:
+                    if name == "writefile":
+                        vault.writefile(path, body)
+                    else:
+                        vault.appendfile(path, body)
+                    self.send(200, "ok")
+                except denied as problem:
+                    self.send(403, str(problem))
+                except OSError as problem:
+                    self.send(500, str(problem))
                 return
             try:
                 request = json.loads(body.decode("utf-8")) if body else {}
@@ -947,7 +1094,7 @@ class bridge:
             return ("", True)
         return self.service.scriptbytecode({"path": name})
 
-    def fill(self, name, source):
+    def fill(self, name, source, chunkname=None):
         if self.mem is None or not self.mem.valid():
             return (False, "roblox is not attached")
         holder = self.holder()
@@ -959,7 +1106,8 @@ class bridge:
         wrapped = "return function(...)\n" + source + "\nend"
         raw = bytecode.compile(wrapped, 0, 1)
         if not raw:
-            return (False, "compile failed: " + bytecode.lasterror())
+            label = chunkname if chunkname else name
+            return (False, "compile failed: " + label + ": " + bytecode.lasterror())
         blob = bytecode.buildblob(raw)
         if not blob:
             return (False, "sign failed")
