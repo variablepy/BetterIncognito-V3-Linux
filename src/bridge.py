@@ -635,6 +635,79 @@ def getclipboard():
             return result.stdout.decode("utf-8", "replace")
     return ""
 
+def renamefile(oldpath, newpath):
+    oldtarget = vault.resolve(oldpath)
+    if not os.path.isfile(oldtarget):
+        raise denied("no such file: " + str(oldpath))
+    if "/" not in str(newpath) and "\\" not in str(newpath):
+        newtarget = os.path.join(os.path.dirname(oldtarget), str(newpath))
+    else:
+        newtarget = vault.resolve(newpath)
+    if vault.blocked(newtarget):
+        raise denied("extension is blocked: " + str(newpath))
+    parent = os.path.dirname(newtarget)
+    if parent and not os.path.isdir(parent):
+        raise denied("the parent folder does not exist: " + str(newpath))
+    os.replace(oldtarget, newtarget)
+    return "ok"
+
+
+def movefile(oldpath, newpath):
+    oldtarget = vault.resolve(oldpath)
+    newtarget = vault.resolve(newpath)
+    if not os.path.isfile(oldtarget):
+        raise denied("no such file: " + str(oldpath))
+    if vault.blocked(newtarget):
+        raise denied("extension is blocked: " + str(newpath))
+    parent = os.path.dirname(newtarget)
+    if parent and not os.path.isdir(parent):
+        raise denied("the parent folder does not exist: " + str(newpath))
+    os.replace(oldtarget, newtarget)
+    return "ok"
+
+
+def messagebox(text, caption, kind):
+    try:
+        kind = int(kind)
+    except Exception:
+        kind = 0
+    title = str(caption or "")
+    message = str(text or "")
+    command = None
+    mapping = {0: "1"}
+    if shutil.which("kdialog"):
+        if kind == 1:
+            command = ["kdialog", "--title", title, "--warningcontinuecancel", message]
+            mapping = {0: "1", 1: "2"}
+        elif kind == 2:
+            command = ["kdialog", "--title", title, "--yesno", message]
+            mapping = {0: "6", 1: "7"}
+        elif kind == 3:
+            command = ["kdialog", "--title", title, "--warningyesnocancel", message]
+            mapping = {0: "6", 1: "7", 2: "2"}
+        elif kind == 16:
+            command = ["kdialog", "--title", title, "--error", message]
+        elif kind == 48:
+            command = ["kdialog", "--title", title, "--warning", message]
+        else:
+            command = ["kdialog", "--title", title, "--msgbox", message]
+    elif shutil.which("zenity"):
+        if kind == 2:
+            command = ["zenity", "--question", "--title", title, "--text", message]
+            mapping = {0: "6", 1: "7"}
+        elif kind == 48 or kind == 16:
+            command = ["zenity", "--warning", "--title", title, "--text", message]
+        else:
+            command = ["zenity", "--info", "--title", title, "--text", message]
+    if command is None:
+        print(message)
+        return "1"
+    try:
+        result = subprocess.run(command)
+    except Exception as problem:
+        raise denied("messagebox: " + str(problem))
+    return mapping.get(result.returncode, str(result.returncode))
+
 def setclipboard(text):
     if not isinstance(text, str) or not text:
         raise denied("setclipboard: expected a string")
@@ -757,8 +830,11 @@ routes = {
     "request": lambda body: json.dumps(sendrequest(body)[0]),
     "setclipboard": lambda body: setclipboard(body.get("text", "")),
     "getclipboard": lambda body: getclipboard(),
+    "messagebox": lambda body: messagebox(body.get("text", ""), body.get("caption", ""), body.get("kind", 0)),
     "crypt_random": lambda body: cryptrandom(body.get("size", 0)),
     "gethwid": lambda body: gethwid(),
+    "renamefile": lambda body: renamefile(body.get("old", ""), body.get("new", "")),
+    "movefile": lambda body: movefile(body.get("old", ""), body.get("new", "")),
     "regex_escape": lambda body: regexescape(body.get("text", "")),
     "regex_match": lambda body: regexmatch(body.get("pattern", ""), body.get("text", "")),
     "regex_replace": lambda body: regexreplace(body.get("pattern", ""), body.get("text", ""), body.get("replacement", "")),

@@ -172,6 +172,7 @@ class BetterIncognitoInterfaceAPI:
         self._theme_path = os.path.join(os.path.dirname(save_path), "theme.json")
         self._theme_dir = os.path.join(os.path.dirname(save_path), "themes")
         self._theme_lock = threading.Lock()
+        self._season_path = os.path.join(os.path.dirname(save_path), "effects.json")
         self._layout_path = os.path.join(os.path.dirname(save_path), "layout.json")
         try:
             with open(self._layout_path, encoding="utf-8") as file:
@@ -967,6 +968,22 @@ class BetterIncognitoInterfaceAPI:
             return "exists"
         return "saved"
 
+    @staticmethod
+    def _validate_seasons(settings):
+        names = {"Christmas", "Halloween", "Easter"}
+        if not isinstance(settings, dict) or set(settings) != names:
+            raise ValueError("Invalid seasonal effects")
+        for options in settings.values():
+            if (not isinstance(options, dict) or set(options) != {"enabled", "speed", "density"}
+                    or type(options["enabled"]) is not bool
+                    or type(options["speed"]) is not int or not 25 <= options["speed"] <= 200
+                    or type(options["density"]) is not int or not 5 <= options["density"] <= 100):
+                raise ValueError("Invalid effect settings")
+        return settings
+
+    def SaveSeasonSettings(self, settings):
+        self._write_theme_json(self._season_path, self._validate_seasons(settings))
+
     def SetOriginalUI(self, original):
         if type(original) is not bool:
             raise ValueError("Invalid layout")
@@ -976,6 +993,13 @@ class BetterIncognitoInterfaceAPI:
         self._sync_console_theme()
 
     def _layout_html(self, html):
+        if "/*season-settings*/{}" in html:
+            try:
+                with open(self._season_path, encoding="utf-8") as file:
+                    effects = self._validate_seasons(json.load(file))
+                html = html.replace("/*season-settings*/{}", json.dumps(effects))
+            except (OSError, ValueError):
+                pass
         html = html.replace("/*original-ui*/false", json.dumps(self._original_ui))
         return html.replace("/*choose-layout*/false", json.dumps(self._choose_layout))
 
@@ -1055,24 +1079,30 @@ class BetterIncognitoInterfaceAPI:
         self.ConsoleCreate()
         type_name = {
             "output": "Enum.MessageType.MessageOutput",
-            "info": "Enum.MessageType.MessageOutput",
+            "info": "Enum.MessageType.MessageInfo",
             "warning": "Enum.MessageType.MessageWarning",
             "error": "Enum.MessageType.MessageError",
         }.get(str(kind).lower(), "Enum.MessageType.MessageOutput")
         self.messageHandler({"args": [str(text), type_name]})
 
     def ConsoleSetTitle(self, title):
+        title_text = str(title)
+        self._console_title = title_text
         console = getattr(BetterIncognitoInterface, 'console_window', None)
         if console is not None:
             try:
-                console.set_title(str(title))
+                console.set_title(title_text)
             except Exception:
+                pass
+            if self._console_ready:
                 try:
-                    console.evaluate_js(f"document.querySelector('.top-bar strong').textContent = {json.dumps(str(title))};")
+                    console.evaluate_js(f"document.querySelector('.top-bar strong').textContent = {json.dumps(title_text)};")
                 except Exception:
                     pass
 
     def ConsoleClear(self):
+        with self._console_lock:
+            self._console_messages.clear()
         console = getattr(BetterIncognitoInterface, 'console_window', None)
         if console is not None and self._console_ready:
             try:
@@ -1094,6 +1124,13 @@ class BetterIncognitoInterfaceAPI:
             self._console_ready = True
             self._scheduleConsole()
         self._sync_console_theme()
+        title = getattr(self, "_console_title", None)
+        console = getattr(BetterIncognitoInterface, 'console_window', None)
+        if title and console is not None:
+            try:
+                console.evaluate_js(f"document.querySelector('.top-bar strong').textContent = {json.dumps(title)};")
+            except Exception:
+                pass
 
     def _scheduleConsole(self):
         if self._closing or not self._console_ready or self._console_timer is not None or not self._console_messages:
