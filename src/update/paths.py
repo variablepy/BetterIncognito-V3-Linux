@@ -24,7 +24,7 @@ def appdatadir():
 
 
 def scriptsdir():
-    return os.path.join(appdatadir(), "scripts")
+    return os.path.join(backenddir(), "scripts")
 
 
 def workspacedir():
