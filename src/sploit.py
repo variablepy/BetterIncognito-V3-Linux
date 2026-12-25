@@ -123,6 +123,7 @@ end
 
 local serial = 0
 local retired = false
+local failures = 0
 
 task.spawn(function()
 	while not retired and owns() do
@@ -133,13 +134,23 @@ task.spawn(function()
 		if status == 409 then
 			retired = true
 		elseif status == 200 then
+			failures = 0
 			local ok, chunk = pcall(require, slots[index])
 			if ok and type(chunk) == "function" then
 				pcall(setfenv, chunk, getfenv(0))
 				task.spawn(pcall, chunk)
 			end
-		elseif status == nil or status == 0 or status >= 500 then
+		elseif status == nil or status == 0 then
+			failures = failures + 1
+			if failures >= 25 then
+				retired = true
+			else
+				task.wait(0.1)
+			end
+		elseif status >= 500 then
 			task.wait(0.1)
+		else
+			failures = 0
 		end
 	end
 	if owns() then
