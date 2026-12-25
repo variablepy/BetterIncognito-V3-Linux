@@ -46,6 +46,9 @@ failneedle = "Requested module experienced an error"
 
 requirebypass = 0xB60
 
+bigarenasize = 8000000
+bigarenamarker = b"__BI_BIG_ARENA_9e41c7b2__"
+
 listenerscript = """
 local http = bi.rawgame:GetService("HttpService")
 local coregui = bi.rawgame:GetService("CoreGui")
@@ -180,6 +183,16 @@ local ok, made = pcall(function()
 		out[i] = h
 	end
 	return out
+end)
+pcall(function()
+	if type(shared) == "table" then
+		local marker = "__BI_BIG_ARENA_9e41c7b2__"
+		local size = 8000000
+		local cached = shared.__bi_big_arena
+		if type(cached) ~= "string" or #cached ~= size or string.sub(cached, 1, #marker) ~= marker then
+			shared.__bi_big_arena = marker .. string.rep("A", size - #marker)
+		end
+	end
 end)
 if ok and made ~= nil then
 	return made
@@ -457,6 +470,9 @@ class sploit:
             if len(probe.readbytes(pointer, 8)) != 8:
                 continue
             arena.addsegment(pointer, size, skip=0x8000)
+        bigaddress = self.findbigarena(probe, arena)
+        if bigaddress:
+            arena.addsegment(bigaddress, bigarenasize)
         if not arena.segments or arena.size < 100000:
             return (False, "bootstrap buffer is unusable")
         probe.fallback = arena
@@ -465,6 +481,72 @@ class sploit:
         self.arena = arena
         self.arenapid = probe.pid
         return (True, {"reused": False, "segments": len(arena.segments), "size": arena.size, "buffers": len(nodes)})
+
+    def findbigarena(self, probe, segments):
+        pid = getattr(probe, "pid", 0)
+        if not pid:
+            return 0
+        regions = []
+        try:
+            with open("/proc/%d/maps" % pid, "r", encoding="utf-8") as handle:
+                for line in handle:
+                    parts = line.split()
+                    if len(parts) < 2 or "r" not in parts[1]:
+                        continue
+                    try:
+                        start, end = (int(piece, 16) for piece in parts[0].split("-", 1))
+                    except ValueError:
+                        continue
+                    path = parts[-1] if len(parts) >= 6 else ""
+                    regions.append((start, end, path))
+        except OSError:
+            return 0
+        marker = bigarenamarker
+        overlap = len(marker) - 1
+
+        def scan(start, end):
+            cursor = start
+            carry = b""
+            while cursor < end:
+                count = min(1024 * 1024, end - cursor)
+                data = probe.readbytes(cursor, count)
+                if not data:
+                    break
+                block = carry + data
+                offset = 0
+                while True:
+                    index = block.find(marker, offset)
+                    if index < 0:
+                        break
+                    address = cursor - len(carry) + index
+                    if probe.readbytes(address + len(marker), 64) == b"A" * 64:
+                        if len(probe.readbytes(address + bigarenasize - 1, 1)) == 1:
+                            return address
+                    offset = index + 1
+                carry = block[-overlap:] if overlap else b""
+                cursor += len(data)
+            return 0
+
+        preferred = set()
+        for start, end, cursor in getattr(segments, "segments", []):
+            for index, (low, high, path) in enumerate(regions):
+                if low <= start < high:
+                    preferred.add(index)
+                    break
+        for index in sorted(preferred):
+            low, high, path = regions[index]
+            address = scan(low, high)
+            if address:
+                return address
+        for index, (low, high, path) in enumerate(regions):
+            if index in preferred or path:
+                continue
+            if high - low < bigarenasize or high - low > 2 * 1024 * 1024 * 1024:
+                continue
+            address = scan(low, high)
+            if address:
+                return address
+        return 0
 
     def loaded(self, probe, offs, root):
         flagoffset = offs.get("DataModel.GameLoaded")
