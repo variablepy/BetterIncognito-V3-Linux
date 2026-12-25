@@ -69,6 +69,8 @@ def runcompiler(payload, debuglevel, optimizationlevel):
 def compile(source, debuglevel=0, optimizationlevel=1):
     global error
     payload = source if isinstance(source, str) else bytes(source).decode("utf-8", "replace")
+    if payload.startswith("\ufeff"):
+        payload = payload[1:]
     raw = runcompiler(payload, debuglevel, optimizationlevel)
     if not raw:
         return b""

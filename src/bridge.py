@@ -1,12 +1,17 @@
+import base64
 import hashlib
 import json
 import os
 import shutil
 import socket
+import ssl
+import struct
+import subprocess
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -213,7 +218,7 @@ class workspace:
                 return candidate
         return None
 
-    def getcustomasset(self, path):
+    def getcustomasset(self, path, pid=0):
         target = self.resolve(path)
         if not os.path.isfile(target):
             raise denied("no such file: " + str(path))
@@ -232,6 +237,245 @@ class workspace:
         return "rbxasset://" + name
 
 vault = workspace()
+
+wsguid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+wsmaxframe = 64 * 1024 * 1024
+wsmaxpending = 32 * 1024 * 1024
+wsclients = {}
+wslock = threading.Lock()
+wsnextid = [1]
+
+
+class wsclient:
+    def __init__(self, sock):
+        self.sock = sock
+        self.buffer = bytearray()
+        self.pending = bytearray()
+        self.pendinglock = threading.Lock()
+        self.sendlock = threading.Lock()
+        self.closing = threading.Event()
+        self.reader = None
+        self.closesent = False
+
+    def record(self, kind, data):
+        if isinstance(data, str):
+            data = data.encode("utf-8", "replace")
+        with self.pendinglock:
+            self.pending += ("%d\n%d\n" % (kind, len(data))).encode("ascii") + data
+            if len(self.pending) > wsmaxpending:
+                self.closing.set()
+
+    def drain(self):
+        with self.pendinglock:
+            data = bytes(self.pending)
+            self.pending.clear()
+            return data
+
+    def fill(self, count):
+        while len(self.buffer) < count:
+            if self.closing.is_set() and not self.buffer:
+                raise ConnectionError("websocket is closing")
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                self.buffer = bytearray()
+                raise ConnectionError("websocket closed by the peer")
+            self.buffer += chunk
+
+    def readexactly(self, count):
+        self.fill(count)
+        data = bytes(self.buffer[:count])
+        del self.buffer[:count]
+        return data
+
+    def readline(self, limit=65536):
+        while True:
+            index = self.buffer.find(b"\n")
+            if index >= 0:
+                line = bytes(self.buffer[:index + 1])
+                del self.buffer[:index + 1]
+                return line
+            if len(self.buffer) > limit:
+                raise ValueError("websocket handshake header is too large")
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise ConnectionError("websocket closed during the handshake")
+            self.buffer += chunk
+
+    def sendframe(self, opcode, payload):
+        if isinstance(payload, str):
+            payload = payload.encode("utf-8")
+        header = bytearray([0x80 | opcode])
+        length = len(payload)
+        if length < 126:
+            header.append(0x80 | length)
+        elif length <= 0xFFFF:
+            header.append(0x80 | 126)
+            header += struct.pack(">H", length)
+        else:
+            header.append(0x80 | 127)
+            header += struct.pack(">Q", length)
+        mask = os.urandom(4)
+        masked = bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
+        with self.sendlock:
+            self.sock.sendall(bytes(header) + mask + masked)
+
+    def sendclose(self, payload=b"\x03\xe8"):
+        if self.closesent:
+            return
+        self.closesent = True
+        try:
+            self.sendframe(8, payload)
+        except OSError:
+            pass
+
+    def shutdownsock(self):
+        try:
+            self.sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+    def run(self):
+        message = bytearray()
+        messagebinary = False
+        assembling = False
+        try:
+            while not self.closing.is_set():
+                head = self.readexactly(2)
+                fin = head[0] & 0x80
+                opcode = head[0] & 0x0F
+                masked = head[1] & 0x80
+                length = head[1] & 0x7F
+                if length == 126:
+                    length = struct.unpack(">H", self.readexactly(2))[0]
+                elif length == 127:
+                    length = struct.unpack(">Q", self.readexactly(8))[0]
+                if length > wsmaxframe:
+                    raise ValueError("websocket frame is too large")
+                maskkey = self.readexactly(4) if masked else None
+                payload = self.readexactly(length) if length else b""
+                if maskkey:
+                    payload = bytes(byte ^ maskkey[index % 4] for index, byte in enumerate(payload))
+                if opcode == 9:
+                    self.sendframe(10, payload)
+                elif opcode == 8:
+                    self.sendclose(payload)
+                    self.record(3, b"")
+                    return
+                elif opcode in (0, 1, 2):
+                    if opcode != 0:
+                        assembling = True
+                        message = bytearray(payload)
+                        messagebinary = opcode == 2
+                    else:
+                        message += payload
+                    if fin:
+                        self.record(2 if messagebinary else 1, bytes(message))
+                        message = bytearray()
+                        assembling = False
+                elif self.closing.is_set():
+                    return
+                if self.closing.is_set():
+                    return
+                if assembling and len(message) > wsmaxframe:
+                    raise ValueError("websocket message is too large")
+        except Exception as problem:
+            if not self.closing.is_set():
+                self.record(4, "websocket read failed: " + str(problem))
+                self.record(3, b"")
+        finally:
+            self.shutdownsock()
+
+    def start(self):
+        self.reader = threading.Thread(target=self.run, daemon=True)
+        self.reader.start()
+
+
+def wsopen(url):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in ("ws", "wss"):
+        raise ValueError("WebSocket.connect: a ws:// or wss:// url is expected")
+    host = parts.hostname
+    if not host:
+        raise ValueError("WebSocket.connect: the url has no host")
+    secure = parts.scheme == "wss"
+    port = parts.port or (443 if secure else 80)
+    path = parts.path or "/"
+    if parts.query:
+        path += "?" + parts.query
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    sock = socket.create_connection((host, port), timeout=10)
+    client = None
+    try:
+        if secure:
+            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+        client = wsclient(sock)
+        hostheader = parts.netloc or host
+        request = (
+            "GET %s HTTP/1.1\r\n"
+            "Host: %s\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            "Sec-WebSocket-Key: %s\r\n"
+            "Sec-WebSocket-Version: 13\r\n"
+            "User-Agent: BetterIncognito/3.0\r\n\r\n" % (path, hostheader, key)
+        )
+        sock.sendall(request.encode("ascii"))
+        statusline = client.readline().decode("iso-8859-1", "replace").strip()
+        headers = {}
+        while True:
+            line = client.readline().decode("iso-8859-1", "replace")
+            if line in ("\r\n", "\n", ""):
+                break
+            name, _, value = line.partition(":")
+            headers[name.strip().lower()] = value.strip()
+        if " 101" not in statusline:
+            raise ValueError("WebSocket.connect: " + url + " refused the upgrade (" + statusline + ")")
+        expected = base64.b64encode(hashlib.sha1((key + wsguid).encode("ascii")).digest()).decode("ascii")
+        if headers.get("sec-websocket-accept") != expected:
+            raise ValueError("WebSocket.connect: " + url + " gave a bad handshake")
+        sock.settimeout(None)
+        client.start()
+        return client
+    except Exception:
+        if client is not None:
+            client.closing.set()
+            client.shutdownsock()
+        else:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        raise
+
+
+def wsfind(clientid):
+    with wslock:
+        return wsclients.get(clientid)
+
+
+def wsdrop(clientid):
+    with wslock:
+        client = wsclients.pop(clientid, None)
+    if client is None:
+        return False
+    client.closing.set()
+    client.sendclose()
+    client.shutdownsock()
+    reader = client.reader
+    if reader is not None and reader is not threading.current_thread():
+        reader.join(timeout=2)
+    return True
+
+
+def wscloseall():
+    with wslock:
+        ids = list(wsclients.keys())
+    for clientid in ids:
+        wsdrop(clientid)
 
 allowedmethods = ("GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH")
 useragent = "BetterIncognito/3.0"
@@ -301,6 +545,34 @@ def sendrequest(payload):
         return ({"Success": False, "Body": str(problem), "StatusCode": 0,
                  "StatusMessage": "", "Headers": {}}, True)
 
+def setclipboard(text):
+    if not isinstance(text, str) or not text:
+        raise denied("setclipboard: expected a string")
+    commands = []
+    if os.environ.get("WAYLAND_DISPLAY"):
+        commands.append(["wl-copy"])
+    commands.append(["xclip", "-selection", "clipboard"])
+    commands.append(["xsel", "--clipboard", "--input"])
+    problem = "no clipboard tool found"
+    for command in commands:
+        if shutil.which(command[0]) is None:
+            continue
+        try:
+            result = subprocess.run(
+                command,
+                input=text.encode("utf-8"),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+            )
+        except Exception as issue:
+            problem = str(issue)
+            continue
+        if result.returncode == 0:
+            return "ok"
+        problem = "exit " + str(result.returncode)
+    raise denied("setclipboard: clipboard unavailable (" + problem + ")")
+
 routes = {
     "readfile": lambda body: vault.readfile(body.get("path", "")).decode("utf-8", "replace"),
     "writefile": lambda body: "ok" if vault.writefile(body.get("path", ""), body.get("data", "")) else "fail",
@@ -313,6 +585,7 @@ routes = {
     "listfiles": lambda body: "\n".join(vault.listfiles(body.get("path", ""))),
     "getcustomasset": lambda body: vault.getcustomasset(body.get("path", "")),
     "request": lambda body: json.dumps(sendrequest(body)[0]),
+    "setclipboard": lambda body: setclipboard(body.get("text", "")),
 }
 
 class handler(BaseHTTPRequestHandler):
@@ -452,6 +725,50 @@ class handler(BaseHTTPRequestHandler):
             return
         self.send(200, "ok")
 
+    def dows(self, name, body):
+        if name == "ws_connect":
+            url = body.decode("utf-8", "replace").strip()
+            try:
+                client = wsopen(url)
+            except Exception as problem:
+                text = str(problem)
+                if not text.startswith("WebSocket.connect:"):
+                    text = "WebSocket.connect: " + text
+                self.send(500, text)
+                return
+            with wslock:
+                clientid = str(wsnextid[0])
+                wsnextid[0] += 1
+                wsclients[clientid] = client
+            self.send(200, clientid)
+            return
+        if name == "ws_send":
+            separator = body.find(b"\n")
+            if separator < 0:
+                self.send(400, "ws_send: expected a connection id and data")
+                return
+            clientid = body[:separator].decode("ascii", "replace").strip()
+            client = wsfind(clientid)
+            if client is None or client.closing.is_set():
+                self.send(404, "WebSocket: the connection is not open")
+                return
+            try:
+                client.sendframe(1, body[separator + 1:])
+            except OSError as problem:
+                self.send(500, "ws_send: the frame was refused (" + str(problem) + ")")
+                return
+            self.send(200, "1")
+            return
+        clientid = body.decode("ascii", "replace").strip()
+        if name == "ws_poll":
+            client = wsfind(clientid)
+            if client is None:
+                self.send(404, "WebSocket: the connection is not open")
+                return
+            self.send(200, client.drain())
+            return
+        self.send(200, "1" if wsdrop(clientid) else "0")
+
     def dopost(self):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length) if length else b""
@@ -512,6 +829,9 @@ class handler(BaseHTTPRequestHandler):
 
         if self.path.startswith("/fs/"):
             name = self.path[4:].split("?")[0].strip("/")
+            if name in ("ws_connect", "ws_send", "ws_poll", "ws_close"):
+                self.dows(name, body)
+                return
             try:
                 request = json.loads(body.decode("utf-8")) if body else {}
             except ValueError:
@@ -527,6 +847,18 @@ class handler(BaseHTTPRequestHandler):
                     self.send(404, "the script bytecode is not readable")
                     return
                 self.send(200, text)
+                return
+            if name == "getcustomasset":
+                runner = self.runner()
+                pid = 0
+                if runner is not None and getattr(runner, "mem", None) is not None:
+                    pid = getattr(runner.mem, "pid", 0) or 0
+                try:
+                    self.send(200, vault.getcustomasset(request.get("path", ""), pid))
+                except denied as problem:
+                    self.send(403, str(problem))
+                except OSError as problem:
+                    self.send(500, str(problem))
                 return
             action = routes.get(name)
             if action is None:
@@ -780,6 +1112,7 @@ class bridge:
             listener["active"] = False
         if listener.get("runner") is self:
             listener["runner"] = None
+        wscloseall()
         queue.flush("the bridge stopped")
         self.closeserver()
         service = self.service

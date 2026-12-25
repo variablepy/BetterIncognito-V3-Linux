@@ -8,9 +8,7 @@ local wrapper = nil
 local nativechecked = false
 local nativeavailable = false
 local hostfolder = nil
-local slotnames = { "lcode1", "lcode2", "lcode3", "lcode4" }
-local slots = {}
-local slotcursor = 0
+local chunkcounter = 0
 
 local function adoptenv(chunk)
 	if type(chunk) == "function" then
@@ -92,44 +90,32 @@ local function host()
 	return nil
 end
 
-local function ensureslots(folder)
-	if #slots > 0 then
-		return
-	end
-	for index = 1, #slotnames do
-		local name = slotnames[index]
-		local found = folder:FindFirstChild(name)
-		if found ~= nil and found.ClassName ~= "ModuleScript" then
-			pcall(function()
-				found:Destroy()
-			end)
-			found = nil
-		end
-		if found == nil then
-			found = Instance.new("ModuleScript")
-			found.Name = name
-			found.Parent = folder
-		end
-		slots[index] = found
-	end
-end
-
 local function mailchunk(source, chunkname)
 	local folder = host()
 	if folder == nil then
 		return nil, "the compile host is unavailable"
 	end
-	ensureslots(folder)
-	slotcursor = (slotcursor % #slots) + 1
-	local slot = slots[slotcursor]
-	local body, code = bi.httpPost("/chunk?c=" .. slot.Name, source, 8)
+	chunkcounter = chunkcounter + 1
+	local piece = Instance.new("ModuleScript")
+	piece.Name = "bi_chunk_" .. tostring(chunkcounter)
+	piece.Parent = folder
+	local body, code = bi.httpPost("/chunk?c=" .. piece.Name, source, 8)
 	if code == 200 then
-		local ok, chunk = pcall(require, slot)
+		if type(chunkname) == "string" and chunkname ~= "" then
+			piece.Name = chunkname
+		end
+		local ok, chunk = pcall(require, piece)
+		pcall(function()
+			piece:Destroy()
+		end)
 		if ok and type(chunk) == "function" then
 			return adoptenv(chunk)
 		end
 		return nil, tostring(chunk)
 	end
+	pcall(function()
+		piece:Destroy()
+	end)
 	return nil, body or ("the compile service failed: " .. tostring(code))
 end
 
@@ -152,3 +138,45 @@ bi.addfunc("loadstring", function(source, chunkname)
 end)
 
 wrapper = rawget(bi.store, "loadstring")
+
+local function isexecutorclosure(fn)
+	if type(fn) ~= "function" then
+		return false
+	end
+	if bi.executorclosures[fn] then
+		return true
+	end
+	local okline, firstline = pcall(function()
+		return debug.info(fn, "l")
+	end)
+	if okline and firstline == -1 then
+		return false
+	end
+	local okfenv, fnEnv = pcall(function()
+		return getfenv(fn)
+	end)
+	return okfenv and fnEnv == bi.realenv
+end
+
+bi.addfunc("isexecutorclosure", isexecutorclosure)
+bi.addfunc("checkclosure", isexecutorclosure)
+bi.addfunc("isourclosure", isexecutorclosure)
+
+local function iscclosure(fn)
+	assert(type(fn) == "function", "expected function")
+	local ok, firstline = pcall(function()
+		return debug.info(fn, "l")
+	end)
+	return ok and firstline == -1
+end
+
+local function islclosure(fn)
+	assert(type(fn) == "function", "expected function")
+	local ok, firstline = pcall(function()
+		return debug.info(fn, "l")
+	end)
+	return ok and firstline ~= -1
+end
+
+bi.addfunc("iscclosure", iscclosure)
+bi.addfunc("islclosure", islclosure)

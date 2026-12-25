@@ -98,6 +98,34 @@ bi.addfunc("http_request", function(options)
 	return bi.getfunc("request")(options)
 end)
 
+local UserInputService = game:GetService("UserInputService")
+local rbxactive = true
+
+UserInputService.WindowFocused:Connect(function()
+	rbxactive = true
+end)
+
+UserInputService.WindowFocusReleased:Connect(function()
+	rbxactive = false
+end)
+
+bi.addfunc("isrbxactive", function()
+	return rbxactive
+end)
+
+bi.addfunc("isgameactive", function()
+	return bi.getfunc("isrbxactive")()
+end)
+
+local http = bi.realenv.http
+if type(http) ~= "table" then
+	http = {}
+end
+http.request = function(options)
+	return bi.getfunc("request")(options)
+end
+bi.realenv.http = http
+
 local httpcache = {}
 
 local function httpfetch(url, nocache)
@@ -127,6 +155,9 @@ local function httpfetch(url, nocache)
 	if not okdecode or type(decoded) ~= "table" then
 		error("httpget failed: the bridge returned unreadable data", 2)
 	end
+	if decoded.Success == false then
+		error("httpget failed with status " .. tostring(decoded.StatusCode or 0), 2)
+	end
 	local text = decoded.Body
 	if type(text) ~= "string" then
 		text = ""
@@ -139,6 +170,16 @@ end
 
 bi.addfunc("httpget", httpfetch)
 bi.addfunc("http_get", httpfetch)
+
+bi.addfunc("setclipboard", function(text)
+	assert(type(text) == "string", "setclipboard: expected string")
+	local body, problem = bridgecall("setclipboard", encodevalue({ text = text }))
+	if body == nil then
+		error(problem, 2)
+	end
+end)
+
+bi.addfunc("toclipboard", bi.getfunc("setclipboard"))
 
 local gameproxy = nil
 
@@ -178,7 +219,11 @@ local function installgameproxy()
 				if type(contenttype) == "string" then
 					options.Headers = { ["Content-Type"] = contenttype }
 				end
-				return bi.getfunc("request")(options)
+				local response = bi.getfunc("request")(options)
+				if type(response) == "table" and type(response.Body) == "string" then
+					return response.Body
+				end
+				return ""
 			end
 		end
 		local value = realgame[key]
