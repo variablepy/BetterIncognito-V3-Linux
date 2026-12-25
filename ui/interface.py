@@ -1,8 +1,10 @@
 import os
 import sys
 
-if sys.platform != "win32" and os.environ.get("DISPLAY"):
-    os.environ["GDK_BACKEND"] = "x11"
+if sys.platform != "win32":
+    os.environ.setdefault("PYWEBVIEW_GUI", "gtk")
+    if os.environ.get("DISPLAY"):
+        os.environ["GDK_BACKEND"] = "x11"
 
 import json
 import ctypes
@@ -844,7 +846,7 @@ class BetterIncognitoInterfaceAPI:
                 background_color='#242424',
                 on_top=False, frameless=True,
                 easy_drag=False, zoomable=False,
-                js_api=self.interface_api
+                js_api=self
             )
             BetterIncognitoInterface.console_window.events.loaded += self.consoleLoaded
 

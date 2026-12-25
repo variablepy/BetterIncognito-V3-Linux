@@ -600,11 +600,14 @@ class handler(BaseHTTPRequestHandler):
 
     def send(self, code, payload, contenttype="text/plain"):
         body = payload if isinstance(payload, bytes) else str(payload).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", contenttype)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", contenttype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except OSError:
+            self.close_connection = True
 
     def runner(self):
         server = getattr(self, "server", None)
