@@ -1,4 +1,4 @@
-﻿local drawingCache = {}
+local drawingCache = {}
 local drawingObjects = {}
 
 local fonts = {

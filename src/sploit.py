@@ -206,7 +206,7 @@ class sploit:
     def readluau(self, target):
         if not os.path.isfile(target):
             return ""
-        with open(target, "r", encoding="utf-8", errors="replace") as handle:
+        with open(target, "r", encoding="utf-8-sig", errors="replace") as handle:
             text = handle.read()
         depth = 0
         kept = []

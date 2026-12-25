@@ -28,6 +28,11 @@ def padprefix(count):
 def runcompiler(payload, debuglevel, optimizationlevel):
     global error
     compiler = compilerpath()
+    if os.path.isfile(compiler) and not os.access(compiler, os.X_OK):
+        try:
+            os.chmod(compiler, 0o755)
+        except OSError:
+            pass
     if not (os.path.isfile(compiler) and os.access(compiler, os.X_OK)):
         error = "luau compiler is missing at " + compiler
         return b""
