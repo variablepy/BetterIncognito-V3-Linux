@@ -1,3 +1,8 @@
+if __package__:
+    from . import consoleHTML, lucide_icons
+else:
+    import consoleHTML, lucide_icons
+
 content=r"""
 
 <!DOCTYPE html>
@@ -1593,6 +1598,10 @@ content=r"""
         .hub-toolbar .page-title, .hub-query svg, .context-item svg, .notice-symbol,
         .file-confirm-body > svg { display: none; }
         .hub-query { display: flex; flex: 1; }
+        #openEditorFile, #saveEditorFile { display: none; }
+        #quickBlur { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 6px; }
+        #quickBlur:hover { background: #383838; }
+        #quickBlur > span { display: none; }
         .layout-switch { margin-left: auto; margin-right: 8px; }
         .left-container { max-width: 45%; }
     </style>
@@ -1645,8 +1654,7 @@ content=r"""
             width: 218px;
             height: 100%;
             max-width: 40%;
-            margin-right: 10px;
-            border-radius: 16px;
+            border-right: 1px solid var(--line, #454545);
             flex: none;
             overflow: hidden;
         }
@@ -1794,11 +1802,10 @@ content=r"""
             display: flex;
             align-items: center;
             flex: none;
-            padding: 10px 12px 6px;
-            gap: 6px;
-            height: 34px;
+            padding: 3px 10px;
+            gap: 2px;
+            height: 30px;
             background: var(--editor, #242424);
-            border-radius: 16px 16px 0 0;
         }
 
         .tabs-gradient-wrapper {
@@ -1831,18 +1838,18 @@ content=r"""
             position: relative;
             display: flex;
             align-items: center;
-            gap: 7px;
-            height: 30px;
+            gap: 5px;
+            height: 26px;
             min-width: 0;
-            max-width: 190px;
-            padding: 0 7px 0 10px;
+            max-width: 165px;
+            padding: 0 5px 0 8px;
             box-sizing: border-box;
             flex: none;
             background-color: transparent;
             border: 1px solid transparent;
             border-radius: 10px;
             color: var(--muted, #b6b6b6);
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 500;
             white-space: nowrap;
             user-select: none;
@@ -1939,10 +1946,9 @@ content=r"""
             min-height: 0;
             overflow: hidden;
             background: var(--editor, #242424);
-            border-radius: 0 0 16px 16px;
         }
 
-        .drag, .left-drag-bar, .top-navigation, .actions, .holder {
+        .drag, .left-drag-bar, .top-navigation, .holder {
             display: flex;
             align-items: center;
             user-select: none;
@@ -1959,7 +1965,7 @@ content=r"""
 
         .left-drag-bar { gap: 8px; }
         .left-drag-bar h2 { font-size: 15px; letter-spacing: -.45px; margin: 0; }
-        #version_app { color: var(--muted, #b6b6b6); font-size: 11px; }
+        #version_app, .actions { display: none; }
         .top-island { position: absolute; left: 50%; transform: translateX(-50%); }
         .top-navigation { background: var(--surface, #242424); padding: 4px; border-radius: 24px; gap: 3px; }
         .window-controls {
@@ -2036,10 +2042,55 @@ content=r"""
             .capsule, .capsule > span { transition: none; }
         }
 
-        #execute { background: var(--accent, #e2e2e2); color: var(--accentText, #242424); padding: 0 13px; }
-        #execute:hover { filter: brightness(1.12); }
-        .actions { flex: none; height: 50px; gap: 4px; padding: 0 4px 0 10px; }
-        .holder { margin-right: auto; gap: 9px; font-size: 12px; font-weight: 500; }
+        :is(.tabs-wrapper, .action-buttons) .capsule {
+            height: 28px;
+            padding: 0 8px;
+            background: transparent;
+            font-size: 11px;
+        }
+        :is(.tabs-wrapper, .action-buttons) .capsule:hover { background: var(--hover); }
+        :is(.tabs-wrapper, .action-buttons) .capsule[aria-expanded=true] { color: var(--accent); }
+        :is(.tabs-wrapper, .action-buttons) .capsule svg { width: 16px; height: 16px; }
+        .action-buttons {
+            display: flex;
+            flex: none;
+            align-items: center;
+            gap: 2px;
+            padding: 4px 10px;
+            border-bottom: 1px solid var(--line);
+        }
+        .editor-action > span {
+            grid-template-columns: 1fr;
+            opacity: 1;
+            transform: none;
+            transition: none;
+        }
+        .editor-action > span > span { text-indent: 5px; }
+        @media (prefers-reduced-motion: no-preference) {
+            html:not(.reduce-motion) .editor-action {
+                transition: background-color 180ms ease-out, color 180ms ease-out;
+            }
+            html:not(.reduce-motion) .editor-action > :is(svg, span) {
+                transition: transform 240ms cubic-bezier(.2,.8,.25,1);
+            }
+            html:not(.reduce-motion) .editor-action:enabled:is(:hover, :focus-visible) > svg {
+                transform: translateY(-1px) scale(1.1);
+            }
+            html:not(.reduce-motion) .editor-action:enabled:active {
+                background: var(--active);
+                transition-duration: 70ms;
+            }
+            html:not(.reduce-motion) .editor-action:enabled:active > :is(svg, span) {
+                transform: translateY(1px) scale(.96);
+                transition-duration: 80ms;
+            }
+        }
+        html.reduce-motion .editor-action { transition: none; }
+        #filesToggle { margin-left: auto; }
+        .tabs-gradient-wrapper { margin-right: 7px; }
+        @media (max-width: 880px) {
+            .main-background :is(.tabs-wrapper, .action-buttons) .capsule { padding: 0 6px; }
+        }
 
         .status {
             width: 9px;
@@ -2065,7 +2116,13 @@ content=r"""
             50% { opacity: 0.45; }
         }
 
+        /* Keep the live status available to screen readers. */
         .status-label {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
             white-space: nowrap;
         }
 
@@ -2257,6 +2314,7 @@ content=r"""
         }
 
         .main-background {
+            inset: var(--header) 0 0;
             display: flex;
             flex-grow: 1;
             min-width: 0;
@@ -2897,11 +2955,12 @@ content=r"""
             background: var(--surface);
             height: 42px;
         }
+        #themePanel button:not([data-selected=true]) .lucide-check { display: none; }
         #themePanel button[data-selected=true] {
             box-shadow: inset 0 0 0 1px var(--accent);
         }
-        #themePanel button[data-selected=true]::after {
-            content: '✓';
+        #themePanel button[data-selected=true] .lucide-check {
+            flex: none;
             color: var(--accent);
             margin-left: auto;
         }
@@ -2987,7 +3046,7 @@ content=r"""
             .settings-background:not(.reduce-motion) :is(.settings-rail, #themePanel) button:active:not(:disabled) {
                 transform: scale(.97);
             }
-            .settings-background:not(.reduce-motion) #themePanel button[data-selected=true]::after {
+            .settings-background:not(.reduce-motion) #themePanel button[data-selected=true] .lucide-check {
                 animation: presetSelected 180ms ease-out;
             }
         }
@@ -3038,14 +3097,52 @@ content=r"""
         .editor-container.has-season :is(.monaco-editor, .monaco-editor-background, .margin) {
             background-color: transparent !important;
         }
-        .action-buttons, .status-holder { display: contents; }
-        .holder { order: -1; }
-        #attach { order: 1; }
         .layout-switch { justify-content: center; }
         .settings-rail #resetEditorSettings { margin-top: 0; }
         .settings-rail .layout-switch { margin-top: auto; }
     </style>
     <style>
+        #quickBlur svg { width: 17px; height: 17px; }
+        #quickBlur[aria-pressed="true"] { background: var(--accent, #e2e2e2); color: var(--accentText, #242424); }
+        #quickBlur[aria-pressed="true"] .lucide-eye,
+        #quickBlur:not([aria-pressed="true"]) .lucide-eye-off { display: none; }
+
+        /* Conceal Monaco itself, including its minimap and widgets. Only the
+           decorative placeholder is blurred, never the actual document. */
+        .script-hidden .editor-container { position: relative; }
+        .script-hidden .editor-container > :not(.season-layer, .privacy-lines),
+        .script-hidden .monaco-menu-container, .script-hidden .monaco-quick-input-widget {
+            visibility: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none;
+        }
+        .script-hidden .editor-container::after {
+            content: "Script hidden";
+            position: absolute;
+            inset: 50% auto auto 50%;
+            transform: translate(-50%, -50%);
+            background: var(--popup, #303030);
+            color: var(--text, #e2e2e2);
+            border: 1px solid var(--line, #454545);
+            border-radius: 22px;
+            padding: 10px 18px;
+            font: 600 13px Inter, system-ui, sans-serif;
+        }
+        .script-hidden .editor-container > .privacy-lines {
+            opacity: .45;
+            position: absolute;
+            inset: 18px 6%;
+            display: grid;
+            align-content: start;
+            gap: 12px;
+            filter: blur(6px);
+            pointer-events: none;
+        }
+        .privacy-lines { display: none; }
+        .privacy-lines i { height: 9px; background: var(--code, #b0c4de); border-radius: 5px; }
+        .privacy-lines i:nth-child(3n) { background: var(--keyword, #c586c0); margin-left: 5%; }
+        .privacy-lines i:nth-child(4n) { background: var(--string, #ce9178); margin-left: 9%; }
+        /*console-styles*/
         #layoutPicker {
             position: fixed;
             inset: 0;
@@ -3083,7 +3180,7 @@ content=r"""
             padding: 13px 9px 5px;
             font: 600 16px Inter, system-ui, sans-serif;
         }
-        .layout-previews span::after { content: "→"; font-size: 21px; }
+        .layout-previews span svg { width: 20px; height: 20px; }
         #layoutError { margin-top: 10px; color: #ffacac; }
         #layoutError:empty { display: none; }
         .startup {
@@ -3143,6 +3240,7 @@ content=r"""
         }
     </style>
     <script>
+        document.documentElement.classList.toggle('script-hidden', /*blur-script*/false);
         let originalUI = /*original-ui*/false;
         function selectStyles(original) {
             document.getElementById('originalStyles').media = original ? 'all' : 'not all';
@@ -3163,11 +3261,11 @@ content=r"""
             <div class="layout-previews">
                 <button type="button" data-layout="old" aria-label="Old UI">
                     <img alt="" width="980" height="525" draggable="false" src="__OLD_PREVIEW__">
-                    <span>Old UI</span>
+                    <span>Old UI{{lucide:arrow-right}}</span>
                 </button>
                 <button type="button" data-layout="new" aria-label="New UI">
                     <img alt="" width="980" height="525" draggable="false" src="__NEW_PREVIEW__">
-                    <span>New UI</span>
+                    <span>New UI{{lucide:arrow-right}}</span>
                 </button>
             </div>
             <div id="layoutError" role="alert"></div>
@@ -3232,14 +3330,14 @@ content=r"""
         </div>
         <div class="top-island">
             <div class="top-navigation">
-            <button type="button" class="icon-container capsule" aria-label="Editor"><svg draggable="false" id="editor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6"/><path d="m16 6 6 6-6 6"/></svg><span><span>Editor</span></span></button>
-            <button type="button" class="icon-container capsule" aria-label="Cloud Scripts"><svg draggable="false" id="cloudHub" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span><span>Cloud Scripts</span></span></button>
-            <button type="button" class="icon-container capsule" aria-label="Settings"><svg draggable="false" id="settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span><span>Settings</span></span></button>
+            <button type="button" class="icon-container capsule" aria-label="Editor">{{lucide:code-xml}}<span><span>Editor</span></span></button>
+            <button type="button" class="icon-container capsule" aria-label="Cloud Scripts">{{lucide:cloud}}<span><span>Cloud Scripts</span></span></button>
+            <button type="button" class="icon-container capsule" aria-label="Settings">{{lucide:settings}}<span><span>Settings</span></span></button>
             </div>
         </div>
         <div class="window-controls">
-            <button type="button" class="window-button" id="minimize" aria-label="Minimize" title="Minimize"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button>
-            <button type="button" class="window-button" id="close" aria-label="Close" title="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+            <button type="button" class="window-button" id="minimize" aria-label="Minimize" title="Minimize">{{lucide:minus}}</button>
+            <button type="button" class="window-button" id="close" aria-label="Close" title="Close">{{lucide:x}}</button>
         </div>
     </div>
     <div class="settings-background view-inactive" inert aria-hidden="true">
@@ -3253,10 +3351,10 @@ content=r"""
                     <button type="button" aria-controls="themePanel" aria-pressed="false">Themes <small>Beta</small></button>
                 </nav>
                 <button type="button" class="settings-option-button-1 layout-switch" id="switchLayout">Use Old UI</button>
-                <button type="button" id="resetEditorSettings" class="settings-option-button-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>Reset preferences</button>
+                <button type="button" id="resetEditorSettings" class="settings-option-button-1">{{lucide:rotate-ccw}}Reset preferences</button>
             </div>
             <section id="windowPanel" class="settings-section">
-                <h3 class="settings-section-title"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM3 9h18M6 6.5h.1M9 6.5h.1"/></svg>Window</h3>
+                <h3 class="settings-section-title">{{lucide:app-window}}Window</h3>
                 <div class="settings-card">
                     <div class="setting-option">
                         <div class="settings-option-info">
@@ -3282,8 +3380,15 @@ content=r"""
                 </div>
             </section>
             <section id="editorPanel" class="settings-section" hidden>
-                <h3 class="settings-section-title"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"/></svg>Editor</h3>
+                <h3 class="settings-section-title">{{lucide:square-code}}Editor</h3>
                 <div class="settings-card">
+                    <div class="setting-option">
+                        <div class="settings-option-info">
+                            <span class="settings-title">Blur script</span>
+                            <span class="settings-description">Hide code in every tab. File names and console output stay visible.</span>
+                        </div>
+                        <button type="button" id="blurScript" class="settings-option-button-2" aria-label="Blur script"></button>
+                    </div>
                     <div class="setting-option">
                         <div class="settings-option-info">
                             <span class="settings-title">Font size</span>
@@ -3325,7 +3430,7 @@ content=r"""
                 </div>
             </section>
             <section class="settings-section" id="effectsPanel" hidden>
-                <h3 class="settings-section-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 4l2.5 7 6.5 2-6.5 2.5L10 22l-2.5-6.5L1 13l6.5-2zM19 2v6m-3-3h6"/></svg>Seasonal effects</h3>
+                <h3 class="settings-section-title">{{lucide:sparkles}}Seasonal effects</h3>
                 <div class="season-picker" aria-label="Preview a season">
                     <button type="button">Christmas</button>
                     <button type="button">Halloween</button>
@@ -3350,7 +3455,7 @@ content=r"""
             </section>
             <section class="settings-section" id="themePanel" hidden>
                 <div class="theme-tools">
-                    <h3 class="settings-section-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22a10 10 0 1 1 10-10c0 7-10 0-8 6q2 4-2 4Z"/><circle cx="7" cy="10" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="17" cy="10" r="1"/></svg>Themes <small>Beta</small></h3>
+                    <h3 class="settings-section-title">{{lucide:palette}}Themes <small>Beta</small></h3>
                     <button id="themeUndo">Revert</button>
                     <button id="themeSave">Apply</button>
                 </div>
@@ -3399,7 +3504,7 @@ content=r"""
         <div class="hub-toolbar">
             <h2 class="page-title">Cloud Scripts</h2>
             <label class="hub-query">
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg>
+                {{lucide:search}}
                 <input type="text" id="hubSearch" class="hub-search" placeholder="Search scripts or games..." maxlength="80" aria-label="Search cloud scripts">
             </label>
             <div id="hubProviderDropdown" class="ui-dropdown"></div>
@@ -3419,9 +3524,9 @@ content=r"""
             <div class="bottom-left-container">
                 <div class="folder-section">
                     <div class="folder-header" data-folder="scripts">
-                        <svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                        {{lucide:folder}}
                         <span>Scripts</span>
-                        <svg class="folder-arrow collapse-icon rotated" draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                        {{lucide:chevron-right folder-arrow collapse-icon rotated}}
                     </div>
                     <div class="files-container-wrapper">
                         <div class="files-container scripts-files"></div>
@@ -3429,9 +3534,9 @@ content=r"""
                 </div>
                 <div class="folder-section">
                     <div class="folder-header" data-folder="workspace">
-                        <svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                        {{lucide:folder}}
                         <span>Workspace</span>
-                        <svg class="folder-arrow collapse-icon rotated" draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                        {{lucide:chevron-right folder-arrow collapse-icon rotated}}
                     </div>
                     <div class="files-container-wrapper">
                         <div class="files-container workspace-files"></div>
@@ -3441,21 +3546,33 @@ content=r"""
         </div>
         <div class="main-container">
             <div class="tabs-wrapper">
-                <button type="button" class="capsule" id="filesToggle" aria-label="Files" aria-controls="explorer" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z"/></svg><span><span>Files</span></span></button>
+                <button type="button" class="capsule" id="filesToggle" aria-label="Files" aria-controls="explorer" aria-expanded="false">{{lucide:folder}}<span><span>Files</span></span></button>
                 <div class="tabs-gradient-wrapper">
                     <div class="tabs-container"></div>
                 </div>
-                <button type="button" class="capsule" id="newTab" aria-label="New tab"><svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span><span>New tab</span></span></button>
-                <button type="button" class="capsule" id="execute" aria-label="Execute"><svg draggable="false" viewBox="0 0 640 640" fill="currentColor"><path d="M187.2 100.9C174.8 94.1 159.8 94.4 147.6 101.6C135.4 108.8 128 121.9 128 136L128 504C128 518.1 135.5 531.2 147.6 538.4C159.7 545.6 174.8 545.9 187.2 539.1L523.2 355.1C536 348.1 544 334.6 544 320C544 305.4 536 291.9 523.2 284.9L187.2 100.9z"/></svg><span><span>Execute</span></span></button>
+                <button type="button" class="capsule" id="newTab" aria-label="New tab">{{lucide:plus}}<span><span>New tab</span></span></button>
+                <button type="button" id="quickBlur" class="capsule" aria-label="Blur script">
+                    {{lucide:eye}}{{lucide:eye-off}}<span><span>Blur script</span></span>
+                </button>
+                <button type="button" class="capsule editor-action" id="execute" aria-label="Execute">{{lucide:play}}<span><span>Execute</span></span></button>
             </div>
             <div class="editor-container"></div>
+            <!--console-panel-->
             <div class="actions">
                 <div class="action-buttons">
-                    <button type="button" class="capsule" id="clear" aria-label="Clear"><svg draggable="false" viewBox="0 0 640 640" fill="currentColor"><path d="M210.5 480L333.5 480L398.8 414.7L225.3 241.2L98.6 367.9L210.6 479.9zM256 544L210.5 544C193.5 544 177.2 537.3 165.2 525.3L49 409C38.1 398.1 32 383.4 32 368C32 352.6 38.1 337.9 49 327L295 81C305.9 70.1 320.6 64 336 64C351.4 64 366.1 70.1 377 81L559 263C569.9 273.9 576 288.6 576 304C576 319.4 569.9 334.1 559 345L424 480L544 480C561.7 480 576 494.3 576 512C576 529.7 561.7 544 544 544L256 544z"/></svg><span><span>Clear</span></span></button>
-                    <button type="button" class="capsule" id="console" aria-label="Console"><svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg><span><span>Console</span></span></button>
+                    <button type="button" class="capsule editor-action" id="clear" aria-label="Clear">{{lucide:eraser}}<span><span>Clear</span></span></button>
+                    <button type="button" id="openEditorFile" class="capsule editor-action" aria-label="Open file">
+                        {{lucide:file-input}}
+                        <span><span>Open file</span></span>
+                    </button>
+                    <button type="button" id="saveEditorFile" class="capsule editor-action" aria-label="Save file">
+                        {{lucide:save}}
+                        <span><span>Save file</span></span>
+                    </button>
+                    <button type="button" class="capsule" id="console" aria-controls="consoleDock" aria-expanded="false" aria-label="Console">{{lucide:square-terminal}}<span><span>Console</span></span></button>
                 </div>
                 <div class="status-holder">
-                    <button type="button" class="capsule" id="attach" aria-label="Attach"><svg draggable="false" viewBox="0 0 640 640" fill="currentColor"><path d="M288.6 76.8C344.8 20.6 436 20.6 492.2 76.8C548.4 133 548.4 224.2 492.2 280.4L328.2 444.4C293.8 478.8 238.1 478.8 203.7 444.4C169.3 410 169.3 354.3 203.7 319.9L356.5 167.3C369 154.8 389.3 154.8 401.8 167.3C414.3 179.8 414.3 200.1 401.8 212.6L249 365.3C239.6 374.7 239.6 389.9 249 399.2C258.4 408.5 273.6 408.6 282.9 399.2L446.9 235.2C478.1 204 478.1 153.3 446.9 122.1C415.7 90.9 365 90.9 333.8 122.1L169.8 286.1C116.7 339.2 116.7 425.3 169.8 478.4C222.9 531.5 309 531.5 362.1 478.4L492.3 348.3C504.8 335.8 525.1 335.8 537.6 348.3C550.1 360.8 550.1 381.1 537.6 393.6L407.4 523.6C329.3 601.7 202.7 601.7 124.6 523.6C46.5 445.5 46.5 318.9 124.6 240.8L288.6 76.8z"/></svg><span><span>Attach</span></span></button>
+                    <button type="button" class="capsule" id="attach" aria-label="Attach">{{lucide:plug}}<span><span>Attach</span></span></button>
                     <div class="holder" role="status">
                         <div class="status"></div>
                         <span id="statusText" class="status-label">Status</span>
@@ -3466,36 +3583,12 @@ content=r"""
     </div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.33.0/min/vs/loader.js"></script>
     <script>
-        const imgIds = {
-            "editor": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAEQUlEQVR4nO2cTahVVRTHr0FKGpETDZvYpN5r4iCnfUBNNGqik1AqqEYZlHMNqlGG5sA0sEIhDQILaqQO8jWLoJFFk6Ampmj5WRHv7y/uuZfHq87e55zr/jr3rR9ceIN39lp7vf32f6+19rmDgWEYhmEYhmEYhmEYRnuAZR1+3egKsALpPaSrSH8iHQbu6DyQ4QdpHzdv8q+PdLDhMaMLwG1Iv9cE+kqngQw/wMz/gjwK9OWGR40uANsdgZ7rNJAxwf48CvTehkeNLiB9XRto2NZpIKNRCK86Aj3jedToAjDr2DauDf8InQYz3JgQJgITwmSBPuPYn7dPfc0EWI90Emke6RywI4MQzk445iqkD5D+GH8ODOsog9IYO/p9zcS3JMwIJxZCpPdrxjs8KA2kQ47JnwhuC7aFzgiRrjv+Q4IvlIkBnq51cjT5T4Pbk/Y6bO2b0P9lw0KUY8yLwL2h5zCJk/cgXXAGGp7sgxAi7fcsllNZz+bjlfCFx8EjfckIGWnMj54F81rYmXRzbocnyD8Bd/UpIwQeQvrbMf5fwIZwM2nv1Gx1DKp3SsCjiUujZwKNv8uzeM4mbZON+3TfeRx6o68ZIaOt6SvP3N4NYaedM9IejyPfArf3uTQK3Oc5hQyNbQ5ly+fEI1XmV+/EdeD+aSiNAs96FtN5YG1Ie/81fjfSzx5lfmGaSqNIxz3B/jy0vbaGP4tmOJEQTrCwXoxh9DlPkH8F1gQ3WkBpFHi4Yat8YDBV4jDI1yNEeju6+Lc47kxUX+hTj3AYSKRvPDF4M4SR3SUc4MncIxwnaDeiJGjAxlJSUhILocOHlz2L7hdgdYwiy6tRZlNwj7BFEe1ouImNBjyZurdGpB5hZz9gbZWwuBdgt4NBVfB2F8LXRZtJoh7hrQA8VZ226uNzrM+BnskphLEDXczWQYQeYcStY1NvxZAChDCaGJZ0vEOaK+HWaJTj3cLg8/Ov50xYKOTWaIuE5bEQE60/WiVIwSng1miLFPyt3heVKCEjbC4qLQ9nDJ7PUSYlsxAmLZMuGJU+SV34J6MQtij8vzQVrSwyC2G2Vtai5qxSNGfJKIRZm7MLTkjvpLhuQCYhbCH+we8TZr1AQ54eYVNHaX8s2y6HHox9JYwMQljUlbBFTr0S65IjGYSwyEuOi4osX8a4tkvqyzLNRbSdoW2Gvoj+RB9Ko8PLi54Fc7qIl0QbXq04UsLrEy3sXXLYu1TEqxUtXhY62oceobOjBFsHJTHe487WnD4e70OP0PGVQeW9/rZovz5R/btJPwDP9KVHCCyvgi39Vq3u4c8hq3IlQgGl0SUBhfQIpx4K6RFONfiFMHyRfalCAT3CJQEmhIkCLRPCVIGeMyFME+jLKTPCJQt1X1AyDL4JYfBAf1gT6AOBzRjAnUgfV52O0ecjYKVFJmYDmCkv6hiGYRiGYRiGYRiGMQjMP/4Yv/FE4HhAAAAAAElFTkSuQmCC",
-            "settings": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAHHUlEQVR4nO2dSYwVRRiAW2VkdePgimhERcCDC8OAoERjhAgHEGUOGhENmxoECS7oRZBF2YJeNCKMLC6IQUBREy8KDsaDxhhAogk7iBuKxoXFz5TzT/JsuupVdVdP93vT34m811X1/0VP1V//Ui8ICgoKCgoKCgoKSgBOBZ4B9gP7gDnqs9JnCjwgExtmjo++qxrgQuBa27dS3uIw+yzbtgV6A12D1gJQA6wsmazdQJ1FGx01ZdpeB+wteX4F0CaodoCpEZO1A2hnaFNnmOhaQ7v2wK6INg8H1Q7wgWbCHtU83wnYaJho9V0nTdtpmjYbgmoHeEWj/DFgBtAT6AHcAcyVpaUc6pl5wEhp2wuYKX1GsSSodoB6suf2oNqh6W3LmsuDagcYkfUsA8ODSkUsg/HADYZnzgW2ZT3LwFYli0HOG4H7gb5BngDmhxRZBXQIPTNEc+jICiXLkJCMHYDVoecWBHnAYON+DUwC7gPWkV/WAvcCk0XmKPrkYaLHUf2My8NED6T6GRDkAVmTfXMAeBV4CBgEXAqcJX6PNvLvbsAtwETgtZT2gNeDvCCbiG59c+Ew8HzcNRE4SVkKwELgZ5KzRflLgjyhHDUeFPsNON+TPB2BB+UvIy4Tg7wh1oUPGjzLpZxSs4CjMWQZFeQNYL2jEsc1n/+Thjkljn/Xw9LaIE8AQx0V+BDoBxzRfL9ZrbcpyHkasMZR1mFBHpBjtctu/3JzVARYZHjurpTkPRl4yUFeFZ05Jw1ZooSrkc3uPWCpcjOK3/c2xz/H5UrRkn6VifaDQcGOKemjrJMXHX0jI8TzWC8+dRXAmFIulOYqWGmMLy7vRMXqgAmGNjO8KXHiuKeITElZ7kugrh6E2QGcaVD4S027P4CLvSiiX7O/8aBfFx/CqJSAJBwpZ0UANxnar0qshHnsWsOmbMtVPgRRORF7EgixwHKctwx9aH3cPpB4Y1x2ecuYkmPtzhhCHNQtGWGAS4A/Nf18oZaYICWA04HvYi6Jfm1+lXcBPGaILEcx2XGMmYa+xnhVyC7fRIc6ZT5iykXxIdDTlsL8qt6UGMflfYa/jjNS3hgPWer2VFpylAqk8i5sWBSz/7sNfc7zr9H/xn7BUrfuacrhOtEDEhwmPtX0+XeaqQJAf0vdeqYlg2sCzMEkmxdNJqXO6bTer0Yn2PQ/Weg3Mi0ZXE2hlR7GWWboXzn1G4GxvpPRI6LgUcz1OaZuw7Cxqad6GOsCCQSUQ3n6zvOj4X/jKsuqHDt1iZU+nEoqrWATdgzyNO4TluM1+nLuSP6JDSqLtU/icUM1I65c5knpsVQG8WtqNDUjtpztaaIbqSzca2pivsnNtPU00YeoLA7EUTJJjkRrnei9lbp0fEJlMTvuZjgn5pvtazMcQ2Xgp8BUzLvaMkU7pQz2NNFPWo632dfBxcG8+1hSGPzFDEPetahysjQOLF2A33N6YNmVyoElJIiqlGqJI/iKMkfwTbK0+D6CmyI9zcz3OaZOEFViVo4fEzqV+knGUhTr/GoUy6lUn5YMcdyk/RMkuHyWkZt0gKVuV6YlQ6kwKnHGhudi9n9Pho5/26SaHmnK4RrKOuwaeqLJO7g/w1DWL5a6zUpLjubg7OOOwVmn4nZgdobBWRVsteWYeBb9JqknSDf43iHdoBvwl6afz3OabrAn7l6URgLNQstx1mSYQLMg4akwedoBcA3JOFquAhW42dD+jcRKmMeui1kNUEpvX1fyJGWnStHV9K8qrL4yJDlelFgJ85LxrQf9/FwhVOaUZsu7UX4B4AFDm+leFND/B2/ITdpuiVNpiiSiN8ilJcqeHi5J2rasDCWid5ZTZBR7UkxEV4eixY5lcMNU4owk3y+Wmp1JLXY/kyo7CF0OVY6GktIKVVOo484UJ1mVd7hsdi1TWlEO4Fbc2KgsCUNecmOKxUJvV2SxUDNyS4ALxw2f16ZkXWyv6PI3BTAaPyxNwbJ4NqYJNzrIG7IxJOWwLye+LBOT5XQaF6f87tSRi/y2eSy67xtnjZZM1P5Sv2jrIDKxPS3LJ0/XSBxUp0J5KweLadVZgsY1UqPYXb6bJDIkKbDXsTrIA63kYpSBWc9za7nqZ3zW89xsNpkurxodw/RrSZRdPUpusdma28urNNexvRlxHdvQnF3HtjfiOrb2si+0WPgs7ps9weKCwa1kzxbTsRq4XpZE7wenFoMmp0zWVO6VmbbQZJJlzRVBtUM+3uj0q6qyBr2L8piUKPeSJJ162WR3W0Zw5pb4yVX76YaIvdcLsnIJ+qjGNENipcrc1PGR7pisrrPXtHk/qHaIvh9vtylHQqqf4vyYQju5gaBV/phCTSgGqezZfhZt4v48SF1o+VnWKn4eJHSFUG/bnIiEP3ijHFFXe7mSp9ohuqbGvWakwKmmpvhRsoKCgoKCgoKCIIp/AclJ1fInWnk5AAAAAElFTkSuQmCC",
-            "incognito-logo": "data:image/png;base64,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",
-            "newFile": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAExklEQVR4nO2dTY8VRRSGe2EGXWgwGiPowmjUlUE0YEycQYhx5W8wuMEVuiCCO4WtBjJuUHZsXPkJIcSF7ojRGBy/SPgLIGCiprveM8Nr6k7HzDBdfT+qu6tO3TpJream+q2nz5yqU3Xq3qLIli1btmzZsmVTYyTvJvA2RX4g8A9FGKwBhiKXCOwtUjKSj1Lkl6BwpRF4SZFXi2Q8OUbIkhjsOlyEByqJwx7F5NAgZQ5gE/g7MqD/Jgk7OFjZAnOx9eUDFUVeK7RZcLCyuY00pQg7RtBJwo4VdHKwYwadFOzYQScDWwPoJGBrAa0etibQqmFrA60WtkbQKmFrBa0OtmbQqmBrB60GdgqgrVFk/9gt1pBnkKHB8s5G7uwNtsilbulNJy48XNnkecc8x+OGDZjuyE0vLDxc2QzDwu7Ls7ulN50ozlMrMmjJoEN7IbNHS3BwOXRIeKg5RksGHdzjmD1agkPKoUPCA8wxWuJqOWGRDDq4FzJ7tISDBqxRZIUiywQOUeRlluXjJO8nuUByG8mHWFVPUuQAgbcociaHDpkQLvAdjTlI8oFCkykBXFHktPXYQqtFDvg2gbM+e9PRWHCY4mxXCSwVqViknvwZye1FShZhqDgysXa7srDHViInCHxJkSsEbhJAfSR2kyJ/1H87PlqZkNv6JeoSGw9k4erq6xNpBp63SzUCf83wnFsU+YTGPNc/3Y2iY/Hk1fGQLRwC33T43Is05tl5An2kVSN5T52YrPbynyRyyl7VThs08Gmrvqp6miK/DqBlxWaRqYK+SvJepzbgBQJ/DvjSr/dWNhZ4hbE0BvLw16ftM/uAHRD02dZwMaQnN3l212Ek0EBKV1pdT3xDxORxbaXTCTLQIE636Fn2eIE2SXmH5I5RA47WXxs0q86TekEDa65duHqdPPsSDji6pU9bMDl7f0JjdmkF/a1Ti28yQu7Y0if5sKfeCzpBG3OwJa326ruXMdrVkTG7dYEGbpN80KHjTJSgx8wpcYIW+dm5CzfLBtFQoO0uILmgCfSyQ8P+LvrvdYzAPj2ggUMODSeiBy3yvibQ+xo1AF9HDxr4Qg/osnzMoeHKNMmI14A3Pne6pOZ3PaDZXIsx0b5GQzLSlU2U1ADXNYFecAx0vEd16MkzJTVApQn0XR6ge6vtIPlIaqDv8wgdXjdqWxkA76YVOkrvydDrRu2W55I7R30mNxkCLzVqAL7qov9exwh8rge0MW84NBxXAPo9PaBFPlKcgi9qAv1Ty6bSrWhBAzd0bSoBa3mbdDjYbzqPseLd+PcvGwtQO/Fji5aLXn03LP0mSkbaQZ/3hhzsxxRM84Gn9Zy6Fm5WKMdmSkbaD2ef6Qb0+m2lmMoNTnmA+T+pmTIZcbUPOoG8oZh7ZVDQgGFVPdXyAzzD6mlulzuvMK1/wmlo2OeceuzdQFuWFQoycI1l+USnkO9Yyx6myPcDTpCvOPUAewMWOe4p5skI7Bl513CQbxB4sZhH4/oV4yHC2uXewoUW4/oEedJr6ef2Ytvnh71frdBkNGaXrYUbZWvdFMKf72ydnKLRmN0U+bi+Rzh9HLb3yoe6jZWC0X5dBLBki1ts3YU9BRkdi60nLrbZI7Lf7KZ9/ZlFn124/wBxdyCcb06LmQAAAABJRU5ErkJggg==",
-            "saveFile": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACD0lEQVR4nO2cMU4cQRQFfwRIcALgDJCBD2VDiENChwuHAhEZn8EnsLAERIXGGlnWyqyY2em3f/+8ipG6XtHqzSbCGGOMMcYYY4wxxgSwB1wCD8BvPkA0YOhZK/Su0/1bgWPgx0fiblHoXLH7mzw4ckcjn/8y9O/Txe6fi1HEdoTOEbt/k6uH3nxs4ImRRBufQWcNVP4Wm2Js5A6lz4T+m4k9QvQvSp+J/fWxR4r+QenTwF8be8ahtbFZgxD6tPCXxl7HMIQ+LfylsdexC6FPC//WWyYTDaFPC//WWyYTDaFPC//WWyYTjQQ4tAiHFjGL0MBhc8HV7kdzCX3VXHC1+9e5hH7tYqtvdndef253/iQopA0OLcM3WoRDi3BoEQ4twqFFOLQIhxbh0CIcWoRDi3BoEQ4twqFFZA79DCyAM2C/uej7/vvAOXADvFQL/RM4iWQAp71bidDPGSMvxR58sxViQ1lEcoDbCqHPIjnApwqhDyI5nePWh44tgWy70glV3ZVOqOqudEJVd6UTqrornVDVXemEqu5KJ1R1VzqhqrvSCVXdlU6o6q50QlV3pROquiudUNVd6YSq7konVHVXOqGqu9IJVd21zufYCvEr9QcGC3GvCH2x6ZUJ+KwIvQs8Ml++AzvNQ//zWePHmUY+kkReutlfuveq+A/kE3DXPReym2yMMcYYY4wxxhgTuXkDb/0B3KqLFqEAAAAASUVORK5CYII=",
-            "saveAll": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACY0lEQVR4nO3cPW7VQBiF4REgQApsIFAjKugCS4B10PJThpKSMvxshIYlgKgIWwAqOgRSoHrRgIVQZBvPeObcsX2eerjz+Y3joMnNDcHMzMzMzGyLgIvAI+Ad8J0JZu6X9JojYzwJSwFcBT5MifuvmXv2Sl2/mNjdnZwcOZq5b6/U9YuJ3T0usoS2Qrcdu3smryV0u7GBb2QK8/ZNes3E0Z6G1uRGjmrsW3DOtmJnXMBfNfYtPGc7sTMv4Lca+1aYs43YuwqtnLOJ2BsJvfvYzBAWMmfV2KfPLipdwH7xwftn3C8UmupnFyNr5zgsOvjwjI8ppPrZxcj6OX7G2LXu7O5OPuz2KaL62cXI+k0Jtc8uHLp86N6zC4cuH7qXQ//h0CIOLeLQIg4t4tAiDi3i0CIOLeLQIg4t4tAiSwx9AhwBB8BesQsYnnMPuAU8A37kDl1yoKQNMuf9BNwIOwLc7GZYdeiTXUY+FTv5zl5S6KPQCOD5mkMfhEYAt9cc+lJoRJxltaFDYxxaxKFFHFrEoUUcWsShRRxaxKFFHFrEoUUcWsShRRxaxKFFHFrEoUUcequhh34FNeeDURboqyL0tdIf9bNAbxWh7wysf8h23FeEfjGw/gJwzPq9B84rQn8Ezo78kf7xyiNfKRb5P6GjeyP/Lt7ZD+JzbCU/IOM1vImPi6J38sTQn4HLxTfdoglf6ddDjxBLMPHbKr7H+EzK61pe6OiVHyOa0NGX7oNUzs3Zc5PIE989/xK4C1xv6R2jzVrJf830ZxcZoX12oeCzCxGfXQj57ELIZxdmZmZmZmZhfX4BCA6DqXhR6dwAAAAASUVORK5CYII=",
-            "undo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAC1UlEQVR4nO3cz4uNURzH8S8ZimwoIqykyJ6bv4CEsBUri8kCGylTiH+ADJaSv2CSjZ9rtmOUO9lJzSS/Fn7OW6f73NwmwzzPzD3ne879vHazO/c9T+c59zznuWYiIiIiIiLyB3Cx50/pV2QA1Y0QOVDoCJEDhY4QOVDoCJEDhY4QOVDoCJEDhY4QOVDoCJEDhY4QOVDoCJEDhY4QuY++Ae+BNvAYuAWcAnYCS7L+5zqK/D/vgNvAnuyiZxR5tgngBDBk3mUcudcb4Ih5VUjkXg+ALeZJgZG7PgBHzYuCQwczwIh5UXjs4Dqw1DwAzlG2UfNiAK7sC+ZF4Vf2DHDQvCj8yp4GNpsXHjaVgCFgHbALOF3td/xYhNj3zROP26TAGuAS8HmBsQ+bJ143/oH1wJ0FhJ4Elpkn87lBWrqxnQS+N4x93Lzx/HAW2N9w7n7pcov1X1e2pR9buFk20TKPPB+gAe42CH3TvOIvV7Y5UC0FPzV4UuNv+pgrtjkBXG5wVe8wz3B4bBdY2+DGOGzeUV3Z5gjwpGboG5YDnL1aAZypGfpR6jFnCWjVDD2ZesxZovP1vI6p1GPOErCiZuivqcecJRQ6Dk0dkehmGAlwtuYcreVdE8CzIr+weFLsV3BvgKvUtz31uLMCbAC+1Iz81vU2qUfAvayPihW60ujanXrs2QAOAD+pbzz12LNB57hB09NLx1KP3z1gY8M5uavt7gCNw3XylQari9kOpf4sbgDLqw2iVnWze9pwLp5tzEoFrKpivQA+ks4UsMlKBGyrjl95OIi+10oErAZe4cN5KxUwgg9l79DRWUalds3N6299fHb3K/GcXO504SR0eClonw0K4HWCyGPFLuHmEl6ijBi47eo9wgTLu4k+Bx4PG0QDv3cBbK1iLKbwZGTU7asRqQArq/dMnle/pTHfH6+arub5h1XYYfcHx0VERERERERERESseL8BBy3/MpQdp94AAAAASUVORK5CYII=",
-            "redo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAC2ElEQVR4nO3bTW/NQRTH8SFKQiwQDxssWAnrK3gFggWJrbAUlJWFJvey6o5EPHXT8B6EBbUXO9E2qWCHBJHopi6+MjE3uWkl7cxtZ86Z//m8gnN/d3L+8+icMcYYY4wxxhgZgNHSNTQC/1jYmYK2sDMGbWFnDNrCzhi0hZ0xaAs7Y9AWdsagLeyMQVvYGYO2sDMGXU/YwCrgAHARuA9MAG+Bb8AcMnSc4nCPAGPAZ3TQEzYwBJwFptFJftjAaeAD+skMG9gNPKUussIGTgBfqdOok8D/68Af6tUpHfBq4A516xQNOQR9i7q1pbSLmnUkhHys8p7cljKF80vmWnWcBMs0T+4Cz4FhoAVs8yvJFapXZch+xTeIH6G3b8pYs7qQhwZcVo/7kVugbj0he8C5xIB/AVcL1i3/wzdvq3M6sRcfLVy7jpHshf3kFBcE1C5/JPeETftY404AFSO5r218SphdbHcCqBjJXjjji9V2QkitawHfZyND/plznrwY0e2iXzitjvHMCSJ+JPcALyKDHnaCiB/JPcD7yKBbpWtWCfgSGfTW0jWrlHCDaG3pmlWyoDOx1pEJ8C6ydbRy1VaVcOMzxuXSNauUsGCZKF2zSglL8C6wuXTd6gD7iXe9dN3qhG3Sj5FBzwI7SteuDvAgYVQ/LF23OsBh0lwqXbvG9jGVEHTXXx8rXb8q4T2KuusG6oQLNLFbpv0e2Qdy6WGfYjCzwA1gy8oOiwoATxhcN5zcXAEO+hNz215dGPSuwo+CvgOvwp+0wdUMOC7kIvobYK+rGTCCDFPARlcz4CYyjLiahedvt0unDMy4JghtpGTP/g2sc00QXmrFXk1YLs0J2gN2Ao/JrxmtYz7gZMKh7iCuuaYC1gBngMkVDnmy+undUgGHgHsJJzWLeQ3sKf37RAL2AeeBu+FR50z4iM5FLMFfhseg60v/HmOMMcYYY4wxxhhjjDHuf/4CUwgDGss7Nn8AAAAASUVORK5CYII=",
-            "folder-icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACXklEQVR4nO3cv04UURTH8aFCrEQSYmGhBJ5ALXgC18Q30DcwiIWWoNFnUB6BBDp6bUz804lWSiXEB4AlYtyYr5nkFhsh4xnmzrk7c3+fF7hnvplsZg/sFIWIiIiIiIiISKaAC8Aq8BE45vz+APvAJrCc+romCnAV2G0Qtyr689TXN0l3chuRxz0ochc+Ltp2AiwUOQufyR52ipwBQ/zcLXLlGHnSlU9aH4CHwLRC+/hUPonpjvaLHe/Odhq6q1YU2sd7hfYxVGgnCu1EoZ0otBOFdqLQThTaiUI7UWgn0bd4IiIiIvEAM8AzYA8YeT0i9cAoNFsv/+HIEvld6ol74G3Zsir009QT9shaVejy1pc4vlaF/hXpEIGfuqN9fKsKveE0RA5eVYW+k3q6HhlUhZ4GjlJP2ANDy7P0duope2CrMnIIfT/1lD1wzxL6sr56N/4qPvff0CH2m2ZnZe21KXII/Sj1tB22Wif0tdTTdth1c+gQ+3PqiTtot1bkEPpF6qk7qP4vgIFbqafuoJvnCT0FHKSevEN+lM1qhw6xtWSKsUQyhB7UOCh3t5uE1pLJvkRq9ntDLZkiLZEMobVkirFEMoS+BPw2HJbzEmm2cegQW0umGEskQ2gtmWIskQyhtWSKtUQyxNaSKcYSyRBaS6bT4r9GrlyYnHFQ7m60EVpLplhLJENsLZliLJEMobVkirFEMi6ZDscOy9VhK69j+ye2Pj7gZauRQ+grmf/lZR+Ybz10iL0UDszNd2DRJfJY7IvAE+BLeFNuX52Ea3xcXrNrZBERERERERGRYjL9BcEs+3kWPNUUAAAAAElFTkSuQmCC",
-            "folder-arrow": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAABVklEQVR4nO3aPU7DQBBA4SUFUHBwqIhEH+5AEXEiOABCKR8y8jaAkA3Z8f68r4wsZebFdiwlKUmSJEmSJEmSJEmSJEmSFAu4Au6AV+AFuJ1e83M4b+RL4InvnoFrY5eNnBk7IHJm7IDImbEDIhs7MHLmmb3wEe7I744Lj/HR7x9n8ufZuubYH99sVPwhnLEDImfGXogz3AKMHRA5M3ZgGPyCjAti7MAQw8cm8NIeNjYbLD5c7C0XZpTYNSxKBTMUVdOCVDRL94tR4UzdLkTFs3W3CA3M2M0CNDRr84PT2szNDdzi7M0M2vIO1Q/Ywy7VDtbTTiv+EtDcz/3UtBvwUMUg28belx5iB7z3GnlF7DfgIhUOfeo58sLYU4NdKgl47D3ygtiHVBpwM8c+zZfQfY+Rv8Tez7tOOx+mBilK0XtUhaZ9R9tZkiRJkiRJkiRJkiRJUmrMB8iTOG5Bg5VCAAAAAElFTkSuQmCC",
-            "execute": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACLUlEQVR4nO3dMYoUQRTG8RZRERQ2EQ011sQLeItNDb2CeIMVFTHcK3iF3guMuRNPMGuwywTiJj3g/E16QBBl131Vr96r73eCqo+G7q/7FT0MIiIiIiIiGQG3gbfAN+Ac+Ag88F5XOsARf/oOvAHueq8vjflK/ps18Aq46b3O8LicJXDovdYegt4bgefeaw6Jq9sBn4En3mvPHvTeBHwCDrz3EALXtwFeA3e895I96L0V8BK44b2nJmFvAbzw3lcPQf/+hPLMe3/NoKwtcAw8HHpHHRdz1b8/9Iq61t1Wenwsu6v0+DrpptLjb9dFpacdU+pKT3s2KSs97VqlqvS0b5Gi0hPHGLrSE8t2rvSPhmiI6SJcpSe2dZhKTw7L5is9uZw0W+nJZ9dkpSevqalKT36bJio9/Vi5Vnr688Wl0tOvsWqlp2/befD+loKu472CruNcQdehoCt5pyu6/M3wg26GZenxrjAVlsJUwQvTS6XC9Jq0ML34r0CfsgrTx9nCNG5QmAZoCot7yos4Rg05lqWx3cI0iN5FZbZGO6amJouseadLq5XZmnPIY7PTn9acAl42P89srXLA6zAT+tYqBfxjPnNyb+hV4YC3YSuztcI3uqfe+2tGgYAXKU66WjMMeJXq7LY1g4A3KSuztWsEPKWuzNb+I+Cfc2V+7L32UK4Y8thNZbZ2yYC/dleZrQGn/wi438psTT9TqPt7kKP5yj7T70FERERERESGeH4Ba6DZnW6HaMEAAAAASUVORK5CYII=",
-            "clear": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAC4klEQVR4nO3dQW7TQBTG8VmQFrIBLgZh1XIStpXgAqwQJRJnANGmHIJCWSFRwYr2FC9/ZDtVSRsSJ43nvXl+n2SpUltp5qdPiT0ZxylFIpFIJBKJRCKRSCRPgAHwDJExIt8QuUDkcvbzuP4dDDINx2eAfUTOmU5ZelR/A/va4y0uwD1EXq8Evg1+COxoj7+IALuIHK2NfI09Ae5rz8N0gB1EPm6MfI39GXigPR/fyNPAzocc2BmRAzsjcmCnfMh9xiY3ch+x0ULuEzbayH3AxgqyZ2ysIXvExiqyJ2zuukCUD3tS7Kof1pt8G/t9Ki2U0uSbBzxPpYTSmjzf6t9FvIRQapPnWz1KlkPJTZ5v9TgZR/6gjrQd6NNkMXhCbqAvk7XgDbmBvkiWgkfkBvpLshK8IjfQh8lCXJzCTZcc8FTb2HeTp3Wbf6lfsMya/GnFQI8ReVlwm/fsN1nk5GorFvCiwDa/KaPJzO93Q+SgIGTdZdJ1m3wzRTR7yfiLQC4C2wuyaWxvyCaxvSKbwvaObAK7L8iq2H1DVjnPNoA8aHEx0tnNN+TAtnDzUHXZ2WIXT6eDpEts7SbXE4Q9K02gC2wTTW5umPyh2eROsS00uZ4UPLHYBLaBbaHJV6lv5V08yO/AUHlsBy6Qq1QfQFrepcMm2NaQqyDy5z/Qj5KRsA62ReQV0I+ToSDyqljkEl46Wn/abhl5xZvhmfaboRvkKtXehSUTOKomqji2XRfI/6xxnFs74afN1l8rFyNbvATP2mw8NXmDRaUs7cFjkxdMcKLZbDw32Uqb8N5kCxOmb8gaE6evyDkB6DtyDggCuXsQArl7GAK5eyACuV0qxHqj+eqN6MMF/zvsxcVIZuyzelUQHs6OUf0ZZCCrf0nrSTS5a2wJ5LaLQMd3QI7X5AxfDf9W/YZJ5w87+Kl+s6STx3eMEHmHyNfZ4zuq43T2cIPqTCQe3xGJRCKRSCQSiUQiKVP+AmTgs+tI8fSDAAAAAElFTkSuQmCC",
-            "console": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAACQklEQVR4nO3awU4TURTG8dGFlAVvwDPiY5CyMYoLXOkzmCA8AuzgIawkLkxsUTff+cyUWVSgpdg7554z/f7JXXaY+eX2TGmnaZRSSimllFJKKaW2NJIjkq8JXBKY0YxbtYAZgQuSByR3+kLeJ3Bd/WItyGotyP3SyCMh22PYV0V39nxc1N5BFnSRB+Wg25lc+4Is6AIuSkJPq1+QBV3AtBx07Yux4It8IWgTNKvvRO1oq4+n0WH1YTWjTdCsveu0o60+lEaH1UeMMKObLYuACdohQTslaKcE7ZSgnRK0U4J2StBOCdopQTslaKdCQ5PcJfChe5zqO4Gj3h6n2mroFtnuvRb4khE7LHR7AkufCUE+7LDQ3cn9XPo9bjLs6NBvVn5pngg7NjS5M8ccAHZo6PnryVcEPj+Bfd4+HtwELjz0ULBTQA8BOw109pmdCvoZ2IdNsNJBrzVGgJsmWEOF/toEKx00NTr6h+Z6yGe6GerjHUOPDib/DJ1iRnMAyOGhu5l8usZMHq3xS817Aj9WHus5qz1We0xyNz808G5T5O44J8WAH57DSWpoki8J3G6MfHecXz1C37Z/Izv0702QF44j6JVIwMdNkBeOo9HxxG7cI/CJwJ/ukYO3//PPSHczPO7hZng8iJvhP29/FjqhSqWAHkKCdkrQTgnaKUE7JWinBO2UoIcOrWWCpudG0I62ZNDARGPCln0x9a0Icgc9FrQtgx6Xg777cXWsnW2LwJO5ScCHMZVSSimllFJKKaWanvsLcUUQHAHImrwAAAAASUVORK5CYII=",
-            "attach": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAADZ0lEQVR4nO2cO4wNURjHP494S4SEREUiIhoRUYmIQiUKKqGg0KMiGo2g8IrnolDSErtREaUSQRCJ1wqJZ7yC/e9PZu8mi7XMvXfOzLlnvl9yq5ubO+c3//nOzJlvxsxxHMdxHMdxHMepDmA80iGkt0i9SHuBcRVuUpognaS/n98+Une2A6retmQAViH1DxPdkH0FmFD1NnY8wDSkZ3+V7LKLA+n8PyW77PYB1uaS7LJbB5iJ9Kop0V6zmwfpctOSXXZzAFtaluyy8wHMQfrQtmgvIyMDjEa6Vohklz0ywPZCJbvs4QALkL4EEe1lpAEwFulGMMkuuwF9fbuDS667bGAx0vfSRNdRNo015lulSq6jbKQDlUiuk2xgOZIqFd2Q3ZPszQNgCtKjyiUPyd5nKYK0p3K5v4vutRQBZiHdiUj0a0sVYpItHbSUIQbZUlc0bQvAJGAd0hGk60gvkD4Pbug7pPtIl4BdwNKOkJ2NAVZbRAs9Z5E+NjmIh8C27OwiStnSBWBGeIP/H/j0gUOq3fNc6SWwGRgVhWzpDbDeYgBYgfS84AFeypOgoLIbXU2zLQaAjcEWeKRHwLycd79vF/i/n4GteY6q0kA6FfjQ7QXml5bsbOKGuRYb2V5HOh5Y9ktgYdBkS1+BHcAYi5WOly3dBBZZJzAo+0RHyZZ+IO2P5uIjSdnS3WYvlKIietlSP9JpYLJ1OtHKlh4DKy0lBmWfjujUbx8w1VKEiJKdPJSX7PguMhKV/SCK1bWalJHuqNYnKpZ9Jqhs2FT1OOshWwOTY66bB3WRfTZgqrdVPcaY+ud6Qk6MVncILXko1UusrgDjBm5RhZbcEL3T6ghlJXmofFy0ukEeydn3RU6Q0j2rE+QpF4M9x4Ve1EjvrS6QN8m/9BoXdp4t9VkdaCbJNvy37Sdb+mSp00qSC1+Ikp5ayrST5EKTLV21VClSctuypQOWIkWUi0LLCKyx1AiR5LaSnb1SAiZaSoRMcsvJlrosJcqUnFt21n2UowO1YyijXLTU6ycdtVSoIskjyO764z+fZC8XtBSIQfJfZUvfgGWWAjFJ/kP2KWCDpUCMkpME6ZhLLueVZ42HMT3JwUV/dcklgHTOa3J5LyY5N5Ds7PFj6bBPfAHxJkLHcRzHcRzHcRzHcSw+fgIhCpbOR6lhggAAAABJRU5ErkJggg==",
-            "newTab": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAABaCAYAAAA4qEECAAAACXBIWXMAAAsTAAALEwEAmpwYAAAB1klEQVR4nO3byUoDQRRA0ezirP/g9HkOIILDQvDrVNw4G8FPMIIuw5U2DQ5E7YaOlXp9D2STTV5f3qIDVZ2OJEmSpPCAaWAq9RwhAUvAMfDIhwfgCFhMPV8IwPq3wN8VwddSz5k1YA7o8bc7YDb1vNkCdqluJ/W82QLOa4Q+Sz1vtoDXGqFfUs+bLWpKPW+2MLShQ8GNNnQouNGGDgU32tCh4EYbOhTcaEOHghtt6FBwow0dCm60oUPBjTZ0KLjRhg6Ftm50cb4N2C5OBQHPtE+/fPatsZ31K05sAtepn3SCXAEr4zjVaeTRp1ibO58NHI74EQ0dNBm6OOyt0XpNRe4Cgx9+RLy36Ro6l9DlVle53tBWvUYil6EPUj/NBNtr+vWueG/UV7fAQmOhy9grxv7iAlhuNPKn2DPAJnBa/h1tmz5wAmwULTpRUFPqebOFoQ0dCm60oUPBjTZ0KLjRhg4FN9rQoeBGGzoU3GhDh4IbbehQcKMNHQputKFDwY02dCi40f8Wul+j9dM/jRUPw4s5VZ2knjdbDG+AVbWRet7cr9tdVYh8GeosXArAKnDzS+TrsZ3qbBtgHtgvbx4Mys99+d186vlCYnh5qZk7I5IkSZI6k+wNJgs9CuOiKBgAAAAASUVORK5CYII="
+        function makeIcon(markup) {
+            const template = document.createElement('template');
+            template.innerHTML = markup;
+            return template.content.firstElementChild;
         }
 
-        function loadIcons() {
-            document.querySelectorAll('img').forEach(img => {
-                if (img.id && imgIds[img.id] && img.src !== imgIds[img.id]) {
-                    img.src = imgIds[img.id];
-                }
-            });
-        
-        }
-
-        loadIcons()
-
-        
         const versionLabel = document.querySelector('#version_app')
         const editorContainer = document.querySelector('.editor-container');
         const tabsContainer = document.querySelector('.tabs-container');
@@ -3541,7 +3634,7 @@ content=r"""
         const resizeHandle = document.querySelector('.left-container-handle');
         const topIsland = document.querySelectorAll('.top-navigation > .icon-container')
 
-        const settingsType2Buttons = document.querySelectorAll('.settings-option-button-2:not(#seasonEnabled)');
+        const settingsType2Buttons = document.querySelectorAll('.settings-option-button-2:not(#seasonEnabled, #blurScript)');
         const fontSizeSlider = document.getElementById('fontSizeSlider');
         const resetEditorSettingsButton = document.getElementById('resetEditorSettings');
         const editorSettingDefaults = { luaSuggestions: true, minimap: true, smoothCursor: true, smoothScroll: true, fontSize: 14 };
@@ -4040,7 +4133,7 @@ content=r"""
                 dots.appendChild(dot);
             }
             button.dataset.preset = name;
-            button.append(dots, name);
+            button.append(dots, name, makeIcon('{{lucide:check}}'));
             button.addEventListener('click', () => previewEntry({name, colors}));
             return button;
         }
@@ -4071,7 +4164,7 @@ content=r"""
                 const row = document.createElement('div');
                 row.className = 'library-row';
                 const load = document.createElement('button');
-                load.textContent = name;
+                load.append(name, makeIcon('{{lucide:check}}'));
                 load.dataset.copy = name;
                 load.addEventListener('click', () => themeTask(async () => {
                     previewEntry(await window.pywebview.api.GetTheme(name), true);
@@ -4834,7 +4927,8 @@ content=r"""
             if (typeof monaco === 'undefined') {
                 return editorReady.then(() => createTab(fileName, fileContent, source, saved, restoreDuplicate));
             }
-            const root = source === 'workspace' ? 'workspace' : 'scripts';
+            const root = typeof source === 'string' && source.startsWith('local:') ? source :
+                source === 'workspace' ? 'workspace' : 'scripts';
             const associated = typeof fileName === 'string' && fileName.length > 0;
             const displayName = associated ? tabFileName(root, fileName) : 'Untitled Tab';
             if (associated && !restoreDuplicate) {
@@ -4850,9 +4944,9 @@ content=r"""
             tab.setAttribute('data-editor-id', editorId);
             tab.className = 'tab';
             tab.innerHTML = `
-                <svg draggable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+                {{lucide:file-code}}
                 <span></span>
-                <svg draggable="false" class="close-tab" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                {{lucide:x close-tab}}
             `;
             tab.querySelector('span').textContent = displayName;
             tabsContainer.appendChild(tab);
@@ -4861,6 +4955,7 @@ content=r"""
             if (!sharedEditor) {
                 sharedEditor = monaco.editor.create(editorContainer, {
                     model: null,
+                    fontSize: Number(fontSizeSlider.value),
                     theme: 'pysploit',
                     useShadowDOM: false,
                     smoothScrolling: true,
@@ -5068,6 +5163,25 @@ content=r"""
             markTabsDirty();
         }
 
+        const openEditorButton = document.getElementById('openEditorFile');
+        const saveEditorButton = document.getElementById('saveEditorFile');
+
+        async function openEditorFile() {
+            if (openEditorButton.disabled) return;
+            openEditorButton.disabled = true;
+            try {
+                await editorReady;
+                const file = await pywebview.api.OpenEditorFile();
+                if (file) createTab(file.name, file.content, file.root, true);
+            } catch (error) {
+                notify('error', 'Could not open file. Choose a UTF-8 Lua, Luau or text file.');
+            } finally {
+                openEditorButton.disabled = false;
+            }
+        }
+        openEditorButton.addEventListener('click', openEditorFile);
+        saveEditorButton.addEventListener('click', () => saveTab());
+
         async function saveTab(editorId = activeEditorId, quiet = false) {
             const model = editors[editorId];
             if (!model) return false;
@@ -5077,6 +5191,19 @@ content=r"""
             const task = fileSavePipeline.catch(() => {}).then(async () => {
                 if (editors[editorId] !== model) return null;
                 const info = editorFiles[editorId];
+                if (info.root.startsWith('local:') || (!info.associated && !originalUI)) {
+                    const name = info.associated ? info.name : 'Untitled.lua';
+                    let result = await pywebview.api.SaveEditorFile(info.root, name, content);
+                    if (!result) return null;
+                    if (result.status === 'conflict') {
+                        const choice = await confirmSaveConflict(result.name);
+                        if (choice === 'cancel') return null;
+                        result = await pywebview.api.SaveEditorFile(result.root, result.name, content, choice);
+                    }
+                    if (result.status !== 'saved') throw Error('File not saved');
+                    bindSavedTab(editorId, model, result.root, result.name, content, version);
+                    return result;
+                }
                 const diskName = info.root === 'scripts' && !/\.(lua|luau|txt)$/.test(info.name) ? info.name + '.lua' : info.name;
                 if (deletingFiles.has(info.root + ':' + diskName)) return null;
                 const sharedTarget = associatedTabIds(info.root, info.name).some(id => id !== editorId);
@@ -5099,7 +5226,7 @@ content=r"""
                 if (!result) return false;
                 if (!quiet) {
                     notify('success', `Saved ${result.name}.`);
-                    refreshFileSource(result.root);
+                    if (!result.root.startsWith('local:')) refreshFileSource(result.root);
                 }
                 return true;
             } catch (error) {
@@ -5495,32 +5622,27 @@ content=r"""
             if (restoreFocus && origin && origin.isConnected) origin.focus({ preventScroll: true });
         }
 
-        const menuPaths = {
-            Save: 'M4 3h12l5 5v13H4zM8 3v6h8V3M8 21v-8h9v8',
-            'Save All': 'M8 3h10l3 3v11H8zM3 7v14h14M12 17v-6h5v6',
-            Rename: 'M4 16 16 4l4 4L8 20H4zM14 6l4 4M13 20h8',
-            Duplicate: 'M8 8h13v13H8zM4 16H3V3h13v1',
-            Delete: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7',
-            'Close Tab': 'M6 6l12 12M6 18 18 6',
-            'Close Other Tabs': 'M3 5h18v14H3zM9 5v14M13 10l4 4m0-4-4 4',
-            'New Tab': 'M3 4h18v16H3zM8 12h8M12 8v8',
-            Open: 'M3 4h7l3 3h7v3M3 4v16h16l3-9H6l-3 9',
-            success: 'M4 12l5 5L20 6',
-            warning: 'M12 3 2 21h20zM12 10v4m0 3v.1',
-            error: 'M6 6l12 12M6 18 18 6',
-            info: 'M12 7v.1M10 11h2v6m-2 0h4'
+        const menuIcons = {
+            Save: '{{lucide:save}}',
+            'Save All': '{{lucide:save-all}}',
+            Rename: '{{lucide:pencil}}',
+            Duplicate: '{{lucide:copy}}',
+            Delete: '{{lucide:trash-2}}',
+            'Close Tab': '{{lucide:x}}',
+            'Close Other Tabs': '{{lucide:panel-top-close}}',
+            'New Tab': '{{lucide:plus}}',
+            'New Script': '{{lucide:file-plus}}',
+            'New File': '{{lucide:file-plus}}',
+            'Reveal in Explorer': '{{lucide:folder-search}}',
+            'Open Folder in Explorer': '{{lucide:folder-open}}',
+            Open: '{{lucide:file-input}}',
+            success: '{{lucide:circle-check}}',
+            warning: '{{lucide:triangle-alert}}',
+            error: '{{lucide:circle-x}}',
+            info: '{{lucide:info}}'
         };
         function menuIcon(label) {
-            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            const path = document.createElementNS(svg.namespaceURI, 'path');
-            for (const [key, value] of Object.entries({viewBox:'0 0 24 24', fill:'none', stroke:'currentColor',
-                'stroke-width':1.8, 'stroke-linejoin':'round', 'stroke-linecap':'round', 'aria-hidden':true})) {
-                svg.setAttribute(key, value);
-            }
-            path.setAttribute('d', menuPaths[label] || (label.startsWith('New') ?
-                'M5 3h10l4 4v14H5zM9 13h6m-3-3v6' : menuPaths.Open));
-            svg.appendChild(path);
-            return svg;
+            return makeIcon(menuIcons[label] || menuIcons.info);
         }
 
         function showFileContextMenu(event, items) {
@@ -5593,7 +5715,7 @@ content=r"""
             if (activeNavigationView !== 0 || !(event.ctrlKey || event.metaKey) || event.altKey) return false;
             const key = event.key.toLowerCase();
             const cycling = key === 'tab' || key === 'pagedown' || key === 'pageup';
-            if (!cycling && key !== 's' && key !== 'n' && key !== 'w') return false;
+            if (!cycling && key !== 'o' && key !== 's' && key !== 'n' && key !== 'w') return false;
             if ((key === 'w' || key === 'pagedown') && event.shiftKey) return false;
             if (key === 'pageup' && !event.shiftKey) return false;
             event.preventDefault();
@@ -5603,6 +5725,8 @@ content=r"""
             closeFileContextMenu();
             if (cycling) {
                 cycleTabs((key === 'pageup' || (key === 'tab' && event.shiftKey)) ? -1 : 1);
+            } else if (key === 'o') {
+                openEditorFile();
             } else if (key === 's') {
                 if (event.shiftKey) saveAllTabs();
                 else saveTab();
@@ -5758,7 +5882,7 @@ content=r"""
                 fileData.set(fileDiv, fileObj);
 
                 const icon = document.createElement('span');
-                icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>';
+                icon.innerHTML = '{{lucide:file-code}}';
                 fileDiv.appendChild(icon);
 
                 const textNode = document.createElement('span');
@@ -5878,18 +6002,7 @@ content=r"""
 
             const label = document.createElement('span');
             label.className = 'ui-dropdown-label';
-            const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            chevron.setAttribute('class', 'ui-dropdown-chevron');
-            chevron.setAttribute('viewBox', '0 0 24 24');
-            chevron.setAttribute('fill', 'none');
-            chevron.setAttribute('stroke', 'currentColor');
-            chevron.setAttribute('stroke-width', '2');
-            chevron.setAttribute('stroke-linecap', 'round');
-            chevron.setAttribute('stroke-linejoin', 'round');
-            chevron.setAttribute('aria-hidden', 'true');
-            const chevronPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            chevronPath.setAttribute('d', 'm9 18 6-6-6-6');
-            chevron.appendChild(chevronPath);
+            const chevron = makeIcon('{{lucide:chevron-right ui-dropdown-chevron}}');
 
             trigger.appendChild(label);
             trigger.appendChild(chevron);
@@ -6190,7 +6303,7 @@ content=r"""
             media.className = 'hub-card-media';
             const fallback = document.createElement('div');
             fallback.className = 'hub-card-fallback';
-            fallback.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>';
+            fallback.innerHTML = '{{lucide:cloud}}';
             media.appendChild(fallback);
             if (typeof item.image === 'string' && /^https?:\/\//i.test(item.image)) {
                 const img = document.createElement('img');
@@ -6622,17 +6735,7 @@ content=r"""
             });
         }
 
-        if (consoleButton) {
-            consoleButton.addEventListener('click', function() {
-                pywebview.api.ConsoleWindow().then(() => {
-                    if (consoleButton.style.border === '1px solid white') {
-                        consoleButton.style.border = 'none';
-                    } else {
-                        consoleButton.style.border = '1px solid white';
-                    }
-                });
-            });
-        }
+        /*console-script*/
 
         const folderAnimations = new WeakMap();
 
@@ -6748,6 +6851,7 @@ content=r"""
 
         function setAnimDuration(speed) {
             reduceMotion = speed !== 'restore';
+            document.documentElement.classList.toggle('reduce-motion', reduceMotion);
             settingsBackground.classList.toggle('reduce-motion', reduceMotion);
             refreshSeason();
             const skipUrls = [
@@ -6798,6 +6902,43 @@ content=r"""
             }
         }
 
+        // Separate from resettable preferences so Reset cannot uncover a shared script.
+        const blurSetting = document.getElementById('blurScript');
+        const quickBlur = document.getElementById('quickBlur');
+        const privacyLines = document.createElement('div');
+        privacyLines.className = 'privacy-lines';
+        privacyLines.setAttribute('aria-hidden', 'true');
+        for (const width of [38, 58, 25, 46, 12, 0, 53, 23, 41, 16, 0, 48, 31, 58, 19, 0, 40, 22]) {
+            const line = document.createElement('i');
+            line.style.width = width + '%';
+            privacyLines.appendChild(line);
+        }
+        editorContainer.appendChild(privacyLines);
+        function showPrivacyState(hidden) {
+            document.documentElement.classList.toggle('script-hidden', hidden);
+            editorContainer.inert = hidden;
+            setToggleVisual(blurSetting, hidden);
+            quickBlur.setAttribute('aria-pressed', String(hidden));
+            const action = hidden ? 'Show script' : 'Blur script';
+            quickBlur.querySelector('span > span').textContent = action;
+            quickBlur.title = action;
+        }
+        showPrivacyState(document.documentElement.classList.contains('script-hidden'));
+        async function toggleScriptBlur() {
+            const hide = !editorContainer.inert;
+            showPrivacyState(hide);
+            blurSetting.disabled = quickBlur.disabled = true;
+            try {
+                await window.pywebview.api.SetScriptBlur(hide);
+            } catch (error) {
+                notify('warning', 'Blur preference only changed for this session. Check it before sharing after restart.');
+            } finally {
+                blurSetting.disabled = quickBlur.disabled = false;
+            }
+        }
+        blurSetting.addEventListener('click', toggleScriptBlur);
+        quickBlur.addEventListener('click', toggleScriptBlur);
+
         function applyEditorSetting(key, enabled) {
             if (!sharedEditor) return;
             switch (key) {
@@ -6843,6 +6984,7 @@ content=r"""
 
         if (fontSizeSlider) {
             fontSizeSlider.addEventListener('input', () => {
+                fontSizeSlider.dataset.custom = 'true';
                 const size = Math.min(28, Math.max(10, Number(fontSizeSlider.value) || editorSettingDefaults.fontSize));
                 const valueLabel = fontSizeSlider.parentElement.querySelector('.slider-value');
                 if (valueLabel) valueLabel.textContent = `${size}px`;
@@ -6866,6 +7008,7 @@ content=r"""
                 toggleWindowResize(false);
                 setAnimDuration('restore');
                 if (fontSizeSlider) {
+                    delete fontSizeSlider.dataset.custom;
                     fontSizeSlider.value = String(editorSettingDefaults.fontSize);
                     const valueLabel = fontSizeSlider.parentElement.querySelector('.slider-value');
                     if (valueLabel) valueLabel.textContent = `${editorSettingDefaults.fontSize}px`;
@@ -6961,9 +7104,25 @@ content=r"""
             selectStyles(original);
             leftContainer.style.width = layoutWidths.get(original) || '';
             leftContainer.hidden = !original && filesToggle.getAttribute('aria-expanded') !== 'true';
-            const toolbar = document.querySelector(original ? '.action-buttons' : '.tabs-wrapper');
-            if (original) toolbar.prepend(executeButton);
-            else toolbar.append(executeButton);
+            const actions = document.querySelector('.action-buttons');
+            const indicator = statusDiv.parentElement;
+            editorSettingDefaults.fontSize = original ? 14 : 13;
+            if (!fontSizeSlider.dataset.custom) {
+                fontSizeSlider.value = editorSettingDefaults.fontSize;
+                fontSizeSlider.nextElementSibling.textContent = fontSizeSlider.value + 'px';
+                sharedEditor?.updateOptions({fontSize: editorSettingDefaults.fontSize});
+            }
+            const tabBar = document.querySelector('.tabs-wrapper');
+            actions.prepend(executeButton);
+            if (original) {
+                document.querySelector('.actions').prepend(actions);
+                tabBar.prepend(filesToggle);
+                document.querySelector('.status-holder').append(indicator);
+            } else {
+                tabBar.before(actions);
+                actions.append(filesToggle, consoleButton);
+                versionLabel.after(indicator);
+            }
             document.querySelector('.left-drag-bar h2').textContent = original ? 'BETTER INCOGNITO' : 'BetterIncognito';
             document.getElementById('windowPanel').hidden = false;
             document.getElementById('editorPanel').hidden = !original;
@@ -7069,4 +7228,6 @@ def _embed_previews(html):
     return html
 
 
-content = _embed_previews(content)
+content = _embed_previews(content).replace("<!--console-panel-->", consoleHTML.content)
+content = content.replace("/*console-styles*/", consoleHTML.styles).replace("/*console-script*/", consoleHTML.script)
+content = lucide_icons.embed(content)
