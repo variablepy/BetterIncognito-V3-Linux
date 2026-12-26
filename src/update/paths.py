@@ -1,31 +1,31 @@
 import os
 import sys
 
+_BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+if sys.platform == "win32":
+    _LOCAL_APPDATA = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+else:
+    _LOCAL_APPDATA = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+_APP_DATA_DIR = os.path.join(_LOCAL_APPDATA, "betterincognito")
+_SCRIPTS_DIR = os.path.join(_BASE_DIR, "scripts")
+_WORKSPACE_DIR = os.path.join(_APP_DATA_DIR, "workspace")
+
 
 def backenddir():
-    here = os.path.abspath(__file__)
-    return os.path.dirname(os.path.dirname(os.path.dirname(here)))
+    return _BASE_DIR
 
 
 def localappdata():
-    if sys.platform == "win32":
-        root = os.environ.get("LOCALAPPDATA")
-        if not root:
-            root = os.path.join(os.path.expanduser("~"), "AppData", "Local")
-        return root
-    root = os.environ.get("XDG_DATA_HOME")
-    if not root:
-        root = os.path.join(os.path.expanduser("~"), ".local", "share")
-    return root
+    return _LOCAL_APPDATA
 
 
 def appdatadir():
-    return os.path.join(localappdata(), "betterincognito")
+    return _APP_DATA_DIR
 
 
 def scriptsdir():
-    return os.path.join(backenddir(), "scripts")
+    return _SCRIPTS_DIR
 
 
 def workspacedir():
-    return os.path.join(appdatadir(), "workspace")
+    return _WORKSPACE_DIR

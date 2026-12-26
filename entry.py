@@ -5,10 +5,10 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from src import bridge
-from src.sploit import sploit
+from src.runtime import runtime
 
 windowtitle = "BetterIncognito V3 dev console"
-engine = sploit()
+engine = runtime()
 attached = False
 
 green = "\x1b[92m"

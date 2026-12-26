@@ -712,7 +712,7 @@ class carrier:
                 time.sleep(0.12)
             for attempt in range(4):
                 state = self.menuopen()
-                if state is False:
+                if state is False or state is None:
                     return True
                 window.pressescape()
                 for _ in range(10):

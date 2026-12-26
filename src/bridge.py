@@ -616,7 +616,13 @@ def cryptrandom(size):
         raise denied("crypt.random: invalid size")
     return base64.b64encode(secrets.token_bytes(size)).decode("ascii")
 
+_cached_hwid = None
+
+
 def gethwid():
+    global _cached_hwid
+    if _cached_hwid is not None:
+        return _cached_hwid
     import platform
     import uuid
 
@@ -635,7 +641,8 @@ def gethwid():
         except Exception:
             machine_id = platform.node()
     seed = str(machine_id) + "|" + platform.node() + "|" + platform.system() + "|" + platform.machine()
-    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    _cached_hwid = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+    return _cached_hwid
 def regexescape(text):
     import re
 
@@ -1249,7 +1256,11 @@ class handler(BaseHTTPRequestHandler):
         self.send(200, "1" if wsdrop(clientid) else "0")
 
     def dopost(self):
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = max(0, int(self.headers.get("Content-Length") or 0))
+        except ValueError:
+            self.send(400, "invalid Content-Length")
+            return
         body = self.rfile.read(length) if length else b""
 
         if self.path.startswith("/ls"):
