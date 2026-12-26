@@ -299,11 +299,10 @@ local function installgameproxy()
 	rawset(bi.gameenv, "game", proxy)
 	gameproxy = proxy
 	local rawworkspace = bi.rawgame:GetService("Workspace")
-	local workspaceproxy = bi.serviceproxy("Workspace", rawworkspace, proxy)
-	rawset(bi.realenv, "workspace", workspaceproxy)
-	rawset(bi.exported, "workspace", workspaceproxy)
-	rawset(bi.store, "workspace", workspaceproxy)
-	rawset(bi.gameenv, "workspace", workspaceproxy)
+	rawset(bi.realenv, "workspace", rawworkspace)
+	rawset(bi.exported, "workspace", rawworkspace)
+	rawset(bi.store, "workspace", rawworkspace)
+	rawset(bi.gameenv, "workspace", rawworkspace)
 
 	local function proxyservice(name)
 		local real = nil
@@ -362,10 +361,47 @@ bi.addfunc("getscriptbytecode", function(target)
 	local okname, full = pcall(function()
 		return target:GetFullName()
 	end)
-	if not okname or type(full) ~= "string" or full == "" then
-		return nil
+	local body = nil
+	if okname and type(full) == "string" and full ~= "" then
+		body = bi.bridge("getscriptbytecode", { path = full })
 	end
-	local body = bi.bridge("getscriptbytecode", { path = full })
+	if body == nil or body == "" then
+		local okhost, service = pcall(function()
+			return bi.rawgame:GetService("CoreGui")
+		end)
+		if okhost and service ~= nil then
+			local host = service:FindFirstChild("bihost")
+			if host == nil then
+				local okmade, made = pcall(function()
+					local folder = Instance.new("Folder")
+					folder.Name = "bihost"
+					folder.Parent = service
+					return folder
+				end)
+				if okmade then
+					host = made
+				end
+			end
+			if host ~= nil then
+				bi.scriptrefcounter = (bi.scriptrefcounter or 0) + 1
+				local token = "bi_script_" .. tostring(bi.scriptrefcounter)
+				local okholder, holder = pcall(function()
+					local value = Instance.new("ObjectValue")
+					value.Name = token
+					value.Value = target
+					value.Parent = host
+					return value
+				end)
+				if okholder and holder ~= nil then
+					body = bi.bridge("getscriptbytecode", { token = token })
+					pcall(function()
+						holder.Value = nil
+						holder:Destroy()
+					end)
+				end
+			end
+		end
+	end
 	if body == nil or body == "" then
 		return nil
 	end
@@ -378,6 +414,27 @@ end)
 
 bi.addfunc("dumpstring", function(target)
 	return bi.getfunc("getscriptbytecode")(target)
+end)
+
+bi.addfunc("getscripthash", function(target)
+	local cryptlib = bi.getfunc("crypt")
+	if type(cryptlib) ~= "table" or type(cryptlib.hash) ~= "function" then
+		return nil
+	end
+	local oksource, source = pcall(function()
+		if typeof(target) == "Instance" then
+			return target.Source
+		end
+		return nil
+	end)
+	if oksource and type(source) == "string" and source ~= "" then
+		return cryptlib.hash(source, "sha384")
+	end
+	local bytecode = bi.getfunc("getscriptbytecode")(target)
+	if type(bytecode) ~= "string" or bytecode == "" then
+		return nil
+	end
+	return cryptlib.hash(bytecode, "sha384")
 end)
 
 
@@ -574,6 +631,31 @@ bi.addfunc("getclipboard", function()
 		error(problem, 2)
 	end
 	return body
+end)
+
+bi.addfunc("queue_on_teleport", function(source)
+	if type(source) ~= "string" then
+		error("invalid argument #1 to 'queue_on_teleport' (string expected)", 2)
+	end
+	local body, problem = bi.bridge("queue_on_teleport", { script = source })
+	if body == nil then
+		error(problem or "queue_on_teleport failed", 2)
+	end
+end)
+
+bi.addfunc("queueonteleport", function(source)
+	return bi.getfunc("queue_on_teleport")(source)
+end)
+
+bi.addfunc("clear_queue_on_teleport", function()
+	local body, problem = bi.bridge("clear_teleport_queue", {})
+	if body == nil then
+		error(problem or "clear_queue_on_teleport failed", 2)
+	end
+end)
+
+bi.addfunc("clearqueueonteleport", function()
+	return bi.getfunc("clear_queue_on_teleport")()
 end)
 
 bi.addfunc("getgc", function(includetables)

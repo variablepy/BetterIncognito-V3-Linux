@@ -84,6 +84,8 @@ class Offsets:
         ByteCode = 0x110
         State = 0x128
         Flag = 0x120
+        ModuleVmStates = 0x120
+        Others = 0x150
         MenuIsOpen = 0x135
         ContainerDigest = 0x0
         ContainerSize = 0x18
@@ -138,6 +140,7 @@ class Offsets:
         Status = 0x3
         IsActive = 0x5
         Global = 0x18
+        Userdata = 0x60
         Base = 0x20
         StackLast = 0x28
         CallInfoPtr = 0x30
@@ -149,7 +152,24 @@ class Offsets:
     class GlobalState:
         GcThreshold = 0x30
         TotalBytes = 0x38
+        MainThread = 0xA8
+        CurrentWhite = 0x12
         Registry = 0x620
+
+    class LuaPage:
+        ListNext = 0x8
+        PageSize = 0x20
+        BlockSize = 0x24
+        FreeNext = 0x30
+        BusyBlocks = 0x34
+        Flags = 0x38
+        Data = 0x40
+
+    class RobloxExtraSpace:
+        Script = 0x68
+
+    class ObjectValue:
+        Value = 0xA0
 
     class CallInfo:
         Base = 0x0

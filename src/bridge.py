@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from .execution import bytecode, chunkpool, chunkservice
+from .rbx import luastate
 from .update import paths
 
 baseport = 6482
@@ -80,6 +81,80 @@ class pending:
 queue = pending()
 listener = {"active": False, "port": port, "container": "", "generation": 0}
 servers = []
+tp_queue = deque()
+tp_lock = threading.Lock()
+
+
+def queue_teleport(source):
+    if not isinstance(source, str) or not source.strip():
+        return "fail"
+    with tp_lock:
+        tp_queue.append(source)
+    return "ok"
+
+
+def drain_teleport_queue():
+    with tp_lock:
+        items = list(tp_queue)
+        tp_queue.clear()
+    return items
+
+
+def clear_teleport_queue():
+    with tp_lock:
+        tp_queue.clear()
+    return "ok"
+
+
+def gc_instances_init(body):
+    runner = listener.get("runner")
+    if runner is None or not runner.usable() or runner.root is None:
+        return json.dumps({"ok": False, "count": 0})
+    holder = runner.holder()
+    if holder is None or not holder.addr:
+        return json.dumps({"ok": False, "count": 0})
+    if not getattr(runner, "ov_value_off", 0):
+        probe_name = body.get("probe", "bi_ov_probe")
+        probe = holder.findchild(probe_name)
+        if probe is None or not probe.addr:
+            return json.dumps({"ok": False, "count": 0})
+        runner.ov_value_off = luastate.find_object_value_offset(runner.mem, probe.addr, runner.root.addr)
+    if not runner.ov_value_off:
+        return json.dumps({"ok": False, "count": 0})
+    runner.gc_snapshot = luastate.walk_gc_instances(runner.mem, runner.root, runner.offs)
+    return json.dumps({"ok": True, "count": len(runner.gc_snapshot)})
+
+
+def gc_instances_batch(body):
+    runner = listener.get("runner")
+    if runner is None or not runner.usable() or not getattr(runner, "ov_value_off", 0):
+        return json.dumps({"filled": 0})
+    snapshot = getattr(runner, "gc_snapshot", None) or []
+    start = max(0, int(body.get("start", 0)))
+    count = max(0, min(64, int(body.get("count", 64))))
+    if start >= len(snapshot) or count == 0:
+        runner.gc_snapshot = []
+        return json.dumps({"filled": 0})
+    holder = runner.holder()
+    if holder is None or not holder.addr:
+        return json.dumps({"filled": 0})
+    folder = holder.findchild(body.get("folder", "bi_marshal"))
+    if folder is None or not folder.addr:
+        return json.dumps({"filled": 0})
+    prefix = body.get("prefix", "bi_ov_")
+    slots = {child.name(): child for child in folder.children()}
+    filled = 0
+    end = min(len(snapshot), start + count)
+    for idx in range(start, end):
+        slot = slots.get(f"{prefix}{filled + 1}")
+        if slot is None or not slot.addr:
+            break
+        inst_ptr, ctrl_ptr = snapshot[idx]
+        if luastate.write_object_value(runner.mem, slot.addr, runner.ov_value_off, inst_ptr, ctrl_ptr):
+            filled += 1
+    if end >= len(snapshot):
+        runner.gc_snapshot = []
+    return json.dumps({"filled": filled})
 
 class workspace:
     def __init__(self, root=None):
@@ -1022,6 +1097,19 @@ def rconsolesettitle(title):
     return "ok"
 
 
+def rconsoleinput(body):
+    instance = _console_instance()
+    if instance is None:
+        raise denied("rconsoleinput: console UI unavailable")
+    api = instance.interface_api
+    operation = body.get("operation")
+    if operation == "start":
+        return api.ConsoleInputStart()
+    if operation == "poll":
+        return json.dumps(api.ConsoleInputPoll(body.get("id", "")))
+    raise denied("rconsoleinput: invalid operation")
+
+
 def rconsoleclear():
     instance = _console_instance()
     if instance is not None:
@@ -1066,6 +1154,11 @@ routes = {
     "rconsoleerr": lambda body: rconsoleprint(body.get("text", ""), "error"),
     "rconsolesettitle": lambda body: rconsolesettitle(body.get("title", "")),
     "rconsoleclear": lambda body: rconsoleclear(),
+    "rconsoleinput": rconsoleinput,
+    "queue_on_teleport": lambda body: queue_teleport(body.get("script", "")),
+    "clear_teleport_queue": lambda body: clear_teleport_queue(),
+    "gc_instances_init": lambda body: gc_instances_init(body),
+    "gc_instances_batch": lambda body: gc_instances_batch(body),
 }
 
 class handler(BaseHTTPRequestHandler):
@@ -1349,9 +1442,20 @@ class handler(BaseHTTPRequestHandler):
                 if runner is None:
                     self.send(503, "the bridge has no memory access")
                     return
-                text, failed = runner.scriptbytecode(request.get("path", ""))
+                text, failed = runner.scriptbytecode(request)
                 if failed:
                     self.send(404, "the script bytecode is not readable")
+                    return
+                self.send(200, text)
+                return
+            if name == "scriptstate":
+                runner = self.runner()
+                if runner is None:
+                    self.send(503, "the bridge has no memory access")
+                    return
+                text, failed = runner.scriptstate(request)
+                if failed:
+                    self.send(404, text or "the script state is not readable")
                     return
                 self.send(200, text)
                 return
@@ -1449,10 +1553,15 @@ class bridge:
             return 0
         return getattr(node, "addr", 0) or 0
 
-    def scriptbytecode(self, name):
+    def scriptbytecode(self, payload):
         if self.service is None:
             return ("", True)
-        return self.service.scriptbytecode({"path": name})
+        return self.service.scriptbytecode(payload)
+
+    def scriptstate(self, payload):
+        if self.service is None:
+            return ("", True)
+        return self.service.scriptstate(payload)
 
     def fill(self, name, source, chunkname=None):
         if self.mem is None or not self.mem.valid():
@@ -1624,6 +1733,7 @@ class bridge:
         if listener.get("runner") is self:
             listener["runner"] = None
         wscloseall()
+        clear_teleport_queue()
         queue.flush("the bridge stopped")
         self.closeserver()
         service = self.service

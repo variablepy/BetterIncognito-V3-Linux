@@ -1,5 +1,6 @@
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -143,7 +144,7 @@ task.spawn(function()
 				pcall(setfenv, chunk, getfenv(0))
 				task.spawn(pcall, chunk)
 			end
-		elseif status == nil or status == 0 then
+		elseif type(status) ~= "number" or status == 0 then
 			failures = failures + 1
 			if failures >= 25 then
 				retired = true
@@ -194,10 +195,9 @@ pcall(function()
 		end
 	end
 end)
-if ok and made ~= nil then
-	return made
-end
-return {}
+local function stubhide() end
+local function stubmodal() return false end
+return { HideTemp = stubhide, GetIsModal = stubmodal }
 """
 
 class runtime:
@@ -212,6 +212,13 @@ class runtime:
         self.mem_holder = None
         self.arena = None
         self.arenapid = 0
+        self._inject_lock = threading.Lock()
+        self._watch_lock = threading.Lock()
+        self._watch_stop = threading.Event()
+        self._watch_thread = None
+        self._last_dm = 0
+        self._injected_dm = 0
+        self._state = "idle"
 
     def markerpath(self):
         return os.path.join(self.base, "src", "environment", "utils", "marker.luau")
@@ -552,23 +559,58 @@ class runtime:
                 return True
         return bool(root.findchild("Players")) and bool(root.findchild("Workspace"))
 
-    def attachroot(self, probe):
-        offs = getoffsets()
-        if not getattr(offs, "table", None):
-            return (None, 0, "no offsets are loaded")
+    def datamodelinfo(self, probe, offs=None):
+        offs = offs or getoffsets()
         layer = attachment(offs)
         layer.mem = probe
         address = layer.resolvedatamodel()
         if not address:
-            return (None, 0, "no datamodel")
+            return (0, None, 0, False)
         root = instance(probe, offs, address)
-        title = root.name()
-        if not title:
-            return (None, 0, "could not read the datamodel name")
-        if title == homename:
-            return (None, 0, "on the home screen, join a game first")
+        place_off = offs.get("DataModel.PlaceId")
+        if place_off:
+            place_id = layer.placeid(address)
+            in_menu = place_id == 0
+        else:
+            place_id = 0
+            in_menu = (root.name() == homename)
+        return (address, root, place_id, in_menu)
+
+    def datamodelready(self, probe, offs, root):
+        if not root or not root.addr:
+            return False
         if not self.loaded(probe, offs, root):
-            return (None, 0, "the game is still loading, wait until you can see the world")
+            return False
+        if not self.findscriptcontext(root):
+            return False
+        if not root.findchild("CoreGui"):
+            return False
+        players = root.findchild("Players")
+        if not players or not players.childcount():
+            return False
+        return True
+
+    def attached(self):
+        if self.runner is None or not getattr(self.runner, "running", False):
+            return False
+        if self.probe is None or not self.probe.valid():
+            return False
+        base = getattr(self.probe, "base", 0) or 0
+        if base and not self.probe.readbytes(base, 2):
+            return False
+        if self._state in ("menu", "loading", "teleporting"):
+            return True
+        return bool(self.runner.holderaddr())
+
+    def attachroot(self, probe):
+        offs = getoffsets()
+        address, root, _, in_menu = self.datamodelinfo(probe, offs)
+        if not address or root is None:
+            return (None, 0, "Roblox isn't ready yet. Wait a moment and try again.")
+        if in_menu:
+            return (None, 0, "You're still on the Roblox home screen. Join a game first.")
+        if not self.loaded(probe, offs, root):
+            return (None, 0, "The game is still loading. Wait until you can see the world, then try again.")
         return (root, offs, "")
 
     def enablebypass(self, probe, root, value=1):
@@ -642,16 +684,16 @@ class runtime:
                 failure = "engine raised " + type(issue).__name__ + ": " + str(issue)
             finally:
                 try:
-                    engine.closeui()
-                except Exception:
-                    pass
-                try:
                     report = engine.restore()
                     restored = report["ok"]
                     restorereason = report["reason"]
                 except Exception as issue:
                     restored = False
                     restorereason = "restore raised " + type(issue).__name__ + ": " + str(issue)
+                try:
+                    engine.closeui()
+                except Exception:
+                    pass
 
             if not fired:
                 if not restored and restorereason:
@@ -710,9 +752,13 @@ class runtime:
 
     def run(self, source, show=True):
         if not self.runviaexists():
+            if self._state in ("menu", "loading", "teleporting"):
+                return (False, "Roblox is in the menu or loading a game. Wait until you are in-game.")
             ok, detail = self.inject(show=False)
             if not ok:
                 return (False, detail)
+            if isinstance(detail, dict) and detail.get("waiting"):
+                return (False, "Attached in menu. Join a game before running scripts.")
         return self.runvialistener(source, show=show)
 
     def runviaexists(self):
@@ -748,6 +794,128 @@ class runtime:
             "size": len(source),
         })
 
+    def _inject_into(self, root, portnumber, show=False, force=False):
+        with self._inject_lock:
+            if not force and self._injected_dm == root.addr and self.existinglistener(show=False):
+                return (True, {"generation": 0, "reused": True})
+            self.quiescelistener()
+            ready, bufferinfo = self.ensurebuffer()
+            if not ready:
+                return (False, "memory buffer setup failed: " + str(bufferinfo))
+            environment = self.loadenvironment(portnumber)
+            if not environment:
+                return (False, "A required BetterIncognito file is missing. Verify the installation and try again.")
+            tag = "%d" % int(time.time() * 1000)
+            marker = self.loadmarker(tag)
+            if not marker:
+                return (False, "A required BetterIncognito file is missing. Verify the installation and try again.")
+
+            from . import bridge as bridgemod
+
+            bridgemod.listener["generation"] = bridgemod.listener.get("generation", 0) + 1
+            generation = bridgemod.listener["generation"]
+            boot = listenerscript.replace("SERVERPORT", str(portnumber))
+            boot = boot.replace("GENERATION", str(generation))
+
+            payload = environment + "\n" + marker + "\ndo\n" + boot + "\nend\n"
+            payload += "\nlocal function bi_stub_hide() end\nlocal function bi_stub_modal() return false end\nreturn {HideTemp=bi_stub_hide, GetIsModal=bi_stub_modal}\n"
+            ok, detail = self.fire(payload, tag, show, opentab=True)
+            if not ok:
+                return (False, detail)
+
+            bridgemod.listener["active"] = True
+            bridgemod.listener["port"] = portnumber
+            self._injected_dm = root.addr
+            self._state = "ready"
+
+            for queued in bridgemod.drain_teleport_queue():
+                self.runvialistener(queued, show=False)
+
+            return (True, {"generation": generation, "detail": detail})
+
+    def _start_watchdog(self):
+        with self._watch_lock:
+            if self._watch_thread is not None and self._watch_thread.is_alive():
+                return
+            self._watch_stop.clear()
+            self._watch_thread = threading.Thread(target=self._watch_loop, daemon=True)
+            self._watch_thread.start()
+
+    def _stop_watchdog(self):
+        self._watch_stop.set()
+        thread = self._watch_thread
+        if thread is not None and thread is not threading.current_thread() and thread.is_alive():
+            thread.join(timeout=1.0)
+        self._watch_thread = None
+
+    def _watch_loop(self):
+        from . import bridge as bridgemod
+
+        while not self._watch_stop.is_set():
+            probe = self.probe
+            runner = self.runner
+            if probe is None or runner is None or not getattr(runner, "running", False):
+                break
+            base = getattr(probe, "base", 0) or 0
+            if not probe.valid() or (base and not probe.readbytes(base, 2)):
+                self.stopbridge()
+                break
+
+            offs = runner.offs or getoffsets()
+            dm_addr, candidate, _, in_menu = self.datamodelinfo(probe, offs)
+
+            if dm_addr != self._last_dm:
+                bridgemod.listener["generation"] = bridgemod.listener.get("generation", 0) + 1
+                bridgemod.listener["active"] = False
+                bridgemod.queue.flush("Teleporting to a new server...")
+                self.bypass = None
+                self.previous = None
+                self._injected_dm = 0
+                oldservice = runner.service
+                if oldservice is not None:
+                    try:
+                        oldservice.stop()
+                    except Exception:
+                        pass
+                runner.root = None
+                runner.service = None
+                self._last_dm = dm_addr
+                if dm_addr and not in_menu:
+                    self._state = "teleporting"
+
+            if not dm_addr or in_menu:
+                self._state = "menu"
+                self._watch_stop.wait(0.2)
+                continue
+
+            if self._injected_dm == dm_addr and self.existinglistener(show=False):
+                self._state = "ready"
+                self._watch_stop.wait(0.2)
+                continue
+
+            if not self.datamodelready(probe, offs, candidate):
+                self._state = "loading"
+                self._watch_stop.wait(0.2)
+                continue
+
+            self._state = "loading"
+            if self._watch_stop.wait(0.35):
+                break
+
+            latest_addr, latest_root, _, latest_menu = self.datamodelinfo(probe, offs)
+            if latest_addr != dm_addr or latest_menu or not self.datamodelready(probe, offs, latest_root):
+                continue
+
+            runner.root = latest_root
+            runner.startservice()
+            self.bypass, self.previous = self.enablebypass(probe, latest_root)
+            ok, _ = self._inject_into(latest_root, bridgemod.port, show=False)
+            if not ok:
+                self._watch_stop.wait(0.5)
+                continue
+
+            self._watch_stop.wait(0.2)
+
     def inject(self, show=True, force=False):
         if self.runner is not None and not getattr(self.runner, "running", False):
             self.runner = None
@@ -756,12 +924,26 @@ class runtime:
             self.previous = None
         bridgeok, bridgereport = self.startbridge()
         if not bridgeok:
-            return (False, "the bridge did not start: " + str(bridgereport))
+            return (False, str(bridgereport) or "Couldn't start the local bridge. Restart Roblox and try again.")
+
+        if self._state in ("menu", "loading", "teleporting"):
+            if show:
+                print("bridge     ", "listening on 127.0.0.1:%d" % bridgereport["port"])
+                print("listener   ", "waiting for a game (%s)" % self._state)
+            return (True, {
+                "pool": True,
+                "poolreport": "",
+                "bridge": True,
+                "bridgereport": bridgereport,
+                "listener": False,
+                "listenerreport": "",
+                "reused": False,
+                "waiting": True,
+                "in_menu": self._state == "menu",
+            })
 
         existing = False if force else self.existinglistener(show=False)
         if existing:
-            from . import bridge
-
             started, startreport = self.pokelistener(bridgereport["port"], show=False)
             report = {
                 "pool": True,
@@ -777,35 +959,14 @@ class runtime:
                 print("listener   ", "reused" if started else "failed: " + str(startreport))
             return (True, report)
 
-        self.quiescelistener()
-        ready, bufferinfo = self.ensurebuffer()
-        if not ready:
-            return (False, "memory buffer setup failed: " + str(bufferinfo))
+        if self.runner is None or self.runner.root is None:
+            return (False, "Roblox isn't ready yet. Wait a moment and try again.")
 
-        environment = self.loadenvironment(bridgereport["port"])
-        if not environment:
-            return (False, "the environment folder is missing at " + self.environmentdir())
-        tag = "%d" % int(time.time() * 1000)
-        marker = self.loadmarker(tag)
-        if not marker:
-            return (False, "the marker script is missing at " + self.markerpath())
-
-        from . import bridge as bridgemod
-
-        bridgemod.listener["generation"] = bridgemod.listener.get("generation", 0) + 1
-        generation = bridgemod.listener["generation"]
-        boot = listenerscript.replace("SERVERPORT", str(bridgereport["port"]))
-        boot = boot.replace("GENERATION", str(generation))
-
-        payload = environment + "\n" + marker + "\ndo\n" + boot + "\nend\n"
-        payload += "\nreturn {HideTemp=print,GetIsModal=print}\n"
-        ok, detail = self.fire(payload, tag, show, opentab=True)
+        ok, result = self._inject_into(self.runner.root, bridgereport["port"], show=show, force=force)
         if not ok:
-            return (False, detail)
+            return (False, result)
 
-        bridgemod.listener["active"] = True
-        bridgemod.listener["port"] = bridgereport["port"]
-
+        generation = result["generation"]
         report = {
             "pool": True,
             "poolreport": "",
@@ -818,7 +979,7 @@ class runtime:
         }
         if show:
             print("bridge     ", "listening on 127.0.0.1:%d" % bridgereport["port"])
-            print("workspace  ", bridgereport["workspace"])
+            print("workspace  ", bridgereport.get("workspace", ""))
             print("listener   ", "running (generation %d)" % generation)
         return (True, report)
 
@@ -874,32 +1035,38 @@ class runtime:
                 self.previous = None
         if self.runner is not None and self.runner.running:
             bridge.listener["runner"] = self.runner
-            return (True, {"already": True, "port": bridge.port})
+            return (True, {"already": True, "port": bridge.port, "workspace": bridge.vault.root})
 
         probe, problem = self.connect()
         if probe is None:
             return (False, problem)
-        root, offs, problem = self.attachroot(probe)
-        if root is None:
+        offs = getoffsets()
+        dm_addr, root, _, in_menu = self.datamodelinfo(probe, offs)
+        if not dm_addr or root is None:
             probe.detach()
-            return (False, problem)
+            return (False, "Roblox isn't ready yet. Wait a moment and try again.")
 
-        address, previous = self.enablebypass(probe, root)
-        runner = bridge.bridge(probe, root, offs)
+        ready_game = (not in_menu) and self.datamodelready(probe, offs, root)
+        address, previous = (self.enablebypass(probe, root) if ready_game else (None, None))
+        runner = bridge.bridge(probe, root if ready_game else None, offs)
         listened, served = runner.start()
-        if not served:
+        if not served and ready_game:
             runner.stop()
             probe.detach()
-            return (False, "the chunk service did not start")
+            return (False, "Couldn't start the local bridge. Restart Roblox and try again.")
         if not listened:
             runner.stop()
             probe.detach()
-            return (False, runner.error or "the bridge did not start")
+            return (False, runner.error or "Couldn't start the local bridge. Restart Roblox and try again.")
 
         self.runner = runner
         self.probe = probe
         self.bypass = address
         self.previous = previous
+        self._last_dm = dm_addr
+        self._injected_dm = 0
+        self._state = "menu" if in_menu else ("ready" if ready_game else "loading")
+        self._start_watchdog()
         return (True, {
             "port": bridge.port,
             "listening": listened,
@@ -908,6 +1075,10 @@ class runtime:
         })
 
     def stopbridge(self):
+        self._stop_watchdog()
+        self._last_dm = 0
+        self._injected_dm = 0
+        self._state = "idle"
         if self.runner is not None:
             self.runner.stop()
             self.runner = None
