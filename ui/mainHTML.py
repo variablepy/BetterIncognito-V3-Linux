@@ -544,12 +544,12 @@ content=r"""
             display: flex;
             align-items: center;
             gap: 1px;
-            width: 80px;
+            width: 120px;
             height: 100%;
             margin-left: auto;
         }
         
-        #close > img, #close > svg, #minimize > img, #minimize > svg {
+        .window-button :is(img, svg) {
             width: 11px;
             height: 11px;
             margin: 0 5px;
@@ -560,7 +560,7 @@ content=r"""
             transition: color 0.15s ease;
         }
 
-        #close, #minimize {
+        .window-button {
             display: flex;
             justify-content: center;
             align-items: center;
@@ -568,11 +568,11 @@ content=r"""
             width: 80px;
         }
 
-        #close:hover, #minimize:hover {
+        .window-button:hover {
             background-color: #3a3a3a;
         }
 
-        #close:hover > svg, #minimize:hover > svg {
+        .window-button:hover > svg {
             color: #ffffff;
         }
 
@@ -3102,6 +3102,9 @@ content=r"""
         .settings-rail .layout-switch { margin-top: auto; }
     </style>
     <style>
+        html.maximized .handle,
+        html.maximized #maximize .lucide-square,
+        html:not(.maximized) #maximize .lucide-copy { display: none; }
         #quickBlur svg { width: 17px; height: 17px; }
         #quickBlur[aria-pressed="true"] { background: var(--accent, #e2e2e2); color: var(--accentText, #242424); }
         #quickBlur[aria-pressed="true"] .lucide-eye,
@@ -3337,6 +3340,7 @@ content=r"""
         </div>
         <div class="window-controls">
             <button type="button" class="window-button" id="minimize" aria-label="Minimize" title="Minimize">{{lucide:minus}}</button>
+            <button type="button" class="window-button" id="maximize" aria-label="Maximize" title="Maximize">{{lucide:square}}{{lucide:copy}}</button>
             <button type="button" class="window-button" id="close" aria-label="Close" title="Close">{{lucide:x}}</button>
         </div>
     </div>
@@ -7066,23 +7070,45 @@ content=r"""
             });
         });
 
-        let dragRequestPending = false;
-
-        function beginWindowDrag(event) {
-            if (event.button !== 0 || activeFileConfirmation || dragRequestPending) return;
-            if (event.target.closest('#minimize, #close, .top-navigation, button, input, textarea, select, a, [role="button"]')) return;
-            if (!window.pywebview || !window.pywebview.api) return;
-            event.preventDefault();
-            event.stopPropagation();
-            dragRequestPending = true;
-            Promise.resolve().then(() => window.pywebview.api.startDrag()).catch(error => {
-                console.error('Error starting window drag:', error);
-            }).finally(() => {
-                dragRequestPending = false;
-            });
+        const maximizeButton = document.getElementById('maximize');
+        function setWindowMaximized(maximized) {
+            document.documentElement.classList.toggle('maximized', maximized);
+            maximizeButton.title = maximized ? 'Restore' : 'Maximize';
+            maximizeButton.setAttribute('aria-label', maximizeButton.title);
         }
 
-        dragRegion.addEventListener('mousedown', beginWindowDrag);
+        function toggleMaximize() {
+            window.pywebview?.api.ToggleMaximize();
+        }
+        maximizeButton.addEventListener('click', toggleMaximize);
+
+        function isTitleBar(event) {
+            return event.button === 0 && !activeFileConfirmation &&
+                !event.target.closest('.window-controls, .top-navigation, button, input, textarea, select, a, [role="button"]');
+        }
+        dragRegion.addEventListener('dblclick', event => {
+            if (isTitleBar(event)) toggleMaximize();
+        });
+
+        // Let clicks reach WebKit before handing a real drag to the window manager.
+        let dragOrigin = null;
+        dragRegion.addEventListener('mousedown', event => {
+            if (!isTitleBar(event)) return;
+            event.preventDefault();
+            dragOrigin = { x: event.screenX, y: event.screenY };
+        });
+        window.addEventListener('mousemove', event => {
+            if (!dragOrigin) return;
+            if (!(event.buttons & 1)) {
+                dragOrigin = null;
+                return;
+            }
+            if (Math.hypot(event.screenX - dragOrigin.x, event.screenY - dragOrigin.y) < 4) return;
+            dragOrigin = null;
+            window.pywebview?.api.startDrag();
+        });
+        window.addEventListener('mouseup', () => { dragOrigin = null; });
+        window.addEventListener('blur', () => { dragOrigin = null; });
         dragRegion.addEventListener('dragstart', event => event.preventDefault());
 
         handles.forEach(handle => {

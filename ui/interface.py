@@ -40,6 +40,10 @@ workspace_path = paths.workspacedir()
 save_path = os.path.join(paths.appdatadir(), "save.json")
 bindir = os.path.join(basedir, "bin")
 
+def _sync_maximized(window, maximized):
+    window.evaluate_js(f"window.setWindowMaximized?.({json.dumps(maximized)})")
+
+
 def _round_window(window):
     """Clip only the outer frame. Keep snapped and maximized windows flush."""
     native = window.native
@@ -73,7 +77,12 @@ def _round_window(window):
                 region.union(cairo.RectangleInt(inset, row, width - 2 * inset, 1))
         widget.shape_combine_region(region)
 
+    def sync_state(widget, *_):
+        # WebKit evaluation must not block GTK's main loop.
+        threading.Thread(target=_sync_maximized, args=(window, widget.is_maximized()), daemon=True).start()
+
     def install():
+        native.connect("notify::is-maximized", sync_state)
         native.connect("size-allocate", update)
         native.connect("window-state-event", update)
         update(native)
@@ -486,6 +495,29 @@ class BetterIncognitoInterfaceAPI:
             return "{}"
         with open(path, 'r', encoding='utf-8') as file:
             return file.read()
+
+    def ToggleMaximize(self):
+        native = self._attached_window.native
+        if sys.platform == "win32":
+            from System import Action
+            from System.Windows.Forms import FormWindowState
+
+            def toggle():
+                native.WindowState = (FormWindowState.Normal
+                                      if native.WindowState == FormWindowState.Maximized
+                                      else FormWindowState.Maximized)
+
+            native.Invoke(Action(toggle))
+        else:
+            from gi.repository import GLib
+
+            def toggle():
+                if native.is_maximized():
+                    native.unmaximize()
+                else:
+                    native.maximize()
+
+            GLib.idle_add(toggle)
 
     def MinimizeWindow(self):
         self._attached_window.minimize()
@@ -1332,6 +1364,9 @@ class BetterIncognitoInterface:
         )
         self.interface_api._attached_window = self.main_window
         self.main_window.events.shown += lambda: _round_window(self.main_window)
+        if sys.platform == "win32":
+            self.main_window.events.maximized += lambda: _sync_maximized(self.main_window, True)
+            self.main_window.events.restored += lambda: _sync_maximized(self.main_window, False)
         self.main_window.events.loaded += self.interface_api.consoleLoaded
         self.main_window.events.closed += self.interface_api.stopConsole
         self.main_window.events.closed += self.interface_api.stopFileWatcher
