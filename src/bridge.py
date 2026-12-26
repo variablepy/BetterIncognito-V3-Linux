@@ -708,6 +708,161 @@ def messagebox(text, caption, kind):
         raise denied("messagebox: " + str(problem))
     return mapping.get(result.returncode, str(result.returncode))
 
+_msgbox_lock = threading.Lock()
+_msgbox_active = {}
+
+
+def _run_custom_messagebox(payload):
+    box_id = str(payload.get("id") or "")
+    title = str(payload.get("title") or "BetterIncognito")
+    text = str(payload.get("text") or "")
+    buttons = payload.get("buttons") or ["OK"]
+    if not isinstance(buttons, list) or not buttons:
+        buttons = ["OK"]
+    buttons = [str(item) for item in buttons[:16]]
+    icon_id = int(payload.get("icon") or 0)
+    duration_ms = max(0, min(86400000, int(payload.get("duration_ms") or 0)))
+
+    state = {"process": None, "close_requested": False}
+    with _msgbox_lock:
+        existing = _msgbox_active.get(box_id)
+        if existing and existing.get("close_requested"):
+            _msgbox_active.pop(box_id, None)
+            return "ForceClosed"
+        if box_id:
+            _msgbox_active[box_id] = state
+
+    helper = r"""
+import json
+import sys
+import tkinter as tk
+
+payload = json.loads(sys.stdin.read())
+title = payload.get("title") or "BetterIncognito"
+text = payload.get("text") or ""
+buttons = payload.get("buttons") or ["OK"]
+icon_id = int(payload.get("icon") or 0)
+duration_ms = int(payload.get("duration_ms") or 0)
+choice = {"value": None}
+
+root = tk.Tk()
+root.title(title)
+root.configure(bg="#202124")
+root.resizable(False, False)
+root.attributes("-topmost", True)
+
+
+def finish(value):
+    if choice["value"] is None:
+        choice["value"] = value
+    try:
+        root.destroy()
+    except Exception:
+        pass
+
+
+body = tk.Frame(root, bg="#202124", padx=18, pady=16)
+body.pack(fill="both", expand=True)
+icons = {1: "\u2715", 2: "?", 3: "!", 4: "i"}
+if icon_id in icons:
+    tk.Label(body, text=icons[icon_id], bg="#202124", fg="#e2e2e2",
+             font=("Sans", 20, "bold"), padx=10).grid(row=0, column=0, sticky="n")
+message = tk.Label(body, text=text, bg="#202124", fg="#e2e2e2",
+                   font=("Sans", 10), justify="left", wraplength=420, anchor="w")
+message.grid(row=0, column=1, sticky="w")
+row = tk.Frame(body, bg="#202124")
+row.grid(row=1, column=0, columnspan=2, pady=(16, 0))
+created = []
+for index, label in enumerate(buttons):
+    button = tk.Button(row, text=label, width=10, command=lambda value=label: finish(value))
+    button.grid(row=0, column=index, padx=4)
+    created.append(button)
+if created:
+    created[0].focus_set()
+root.protocol("WM_DELETE_WINDOW", lambda: finish("Closed"))
+root.bind("<Escape>", lambda event: finish("Closed"))
+if duration_ms:
+    root.after(duration_ms, lambda: finish("TimedOut"))
+root.update_idletasks()
+width = max(root.winfo_reqwidth(), 320)
+height = root.winfo_reqheight()
+x = (root.winfo_screenwidth() - width) // 2
+y = (root.winfo_screenheight() - height) // 2
+root.geometry("%dx%d+%d+%d" % (width, height, x, y))
+root.mainloop()
+print(json.dumps({"choice": choice["value"] or "Closed"}))
+"""
+    try:
+        process = subprocess.Popen(
+            [sys.executable, "-c", helper],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        with _msgbox_lock:
+            state["process"] = process
+            requested = state["close_requested"]
+        try:
+            process.stdin.write(json.dumps({
+                "id": box_id,
+                "title": title,
+                "text": text,
+                "buttons": buttons,
+                "icon": icon_id,
+                "duration_ms": duration_ms,
+            }))
+            process.stdin.close()
+        except Exception:
+            pass
+        if requested:
+            try:
+                process.terminate()
+            except Exception:
+                pass
+        raw = process.stdout.read() if process.stdout else ""
+        try:
+            process.wait(timeout=5)
+        except Exception:
+            try:
+                process.kill()
+            except Exception:
+                pass
+        with _msgbox_lock:
+            forced = state["close_requested"]
+        if forced:
+            return "ForceClosed"
+        try:
+            result = json.loads(raw or "{}")
+            value = result.get("choice")
+            if isinstance(value, str) and value:
+                return value
+        except Exception:
+            pass
+        return "Closed"
+    except Exception:
+        return "InternalError"
+    finally:
+        with _msgbox_lock:
+            _msgbox_active.pop(box_id, None)
+
+
+def close_custom_messagebox(payload):
+    box_id = str(payload.get("id") or "")
+    with _msgbox_lock:
+        state = _msgbox_active.get(box_id)
+        if state is None:
+            _msgbox_active[box_id] = {"close_requested": True, "process": None}
+            return "ok"
+        state["close_requested"] = True
+        process = state.get("process")
+    if process is not None:
+        try:
+            process.terminate()
+        except Exception:
+            pass
+    return "ok"
+
 def setclipboard(text):
     if not isinstance(text, str) or not text:
         raise denied("setclipboard: expected a string")
@@ -831,6 +986,8 @@ routes = {
     "setclipboard": lambda body: setclipboard(body.get("text", "")),
     "getclipboard": lambda body: getclipboard(),
     "messagebox": lambda body: messagebox(body.get("text", ""), body.get("caption", ""), body.get("kind", 0)),
+    "messagebox_custom": lambda body: _run_custom_messagebox(body),
+    "messagebox_close": lambda body: close_custom_messagebox(body),
     "crypt_random": lambda body: cryptrandom(body.get("size", 0)),
     "gethwid": lambda body: gethwid(),
     "renamefile": lambda body: renamefile(body.get("old", ""), body.get("new", "")),
