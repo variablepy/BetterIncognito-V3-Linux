@@ -2,22 +2,25 @@ import hashlib
 import os
 import time
 
+from ..update.offsets import getoffsets
+
 journalname = "carrierjournal.txt"
 journalversion = "snap2"
 journalparts = 11
 
 prefixbytes = bytes.fromhex("527a104a5b3209e0")
 
-stateoffset = 0x128
-containeroffset = 0x110
-namefield = 0x68
-triggerfield = 0x08
-menuisopenfield = 0x135
+_offs = getoffsets()
+stateoffset = _offs.get("ModuleScript.State", 0x128)
+containeroffset = _offs.get("ModuleScript.ByteCode", 0x110)
+namefield = _offs.get("Instance.NameContainer", 0x68)
+triggerfield = _offs.get("Input.Trigger", 0x08)
+menuisopenfield = _offs.get("ModuleScript.MenuIsOpen", 0x135)
 
-containerbuffer = 0x28
-containerlength = 0x20
-containercapacity = 0x18
-containerdigest = 0x00
+containerbuffer = _offs.get("ByteCode.Buffer", 0x28)
+containerlength = _offs.get("ByteCode.Length", 0x20)
+containercapacity = _offs.get("ByteCode.Capacity", 0x18)
+containerdigest = _offs.get("ByteCode.Digest", 0x00)
 
 digestsize = 16
 padbytes = 64

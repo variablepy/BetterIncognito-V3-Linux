@@ -16,6 +16,7 @@ class Offsets:
         ChildrenEnd = 0x8
         ChildrenCapacity = 0xA8
         ChildrenStride = 0x10
+        ChildrenField = 0x70
         Parent = 0x60
         ClassDescriptor = 0x18
         ClassName = 0x8
@@ -80,12 +81,29 @@ class Offsets:
 
     class ModuleScript:
         Container = 0x110
+        ByteCode = 0x110
         State = 0x128
+        Flag = 0x120
+        MenuIsOpen = 0x135
         ContainerDigest = 0x0
         ContainerSize = 0x18
         ContainerLength = 0x20
         ContainerBuffer = 0x28
         ContainerId = 0x30
+
+    class LocalScript:
+        ByteCode = 0x110
+        AltByteCode = 0x120
+
+    class ByteCode:
+        Digest = 0x0
+        Buffer = 0x28
+        Length = 0x20
+        Capacity = 0x18
+        Size = 0x50
+
+    class Input:
+        Trigger = 0x8
 
     class ScriptContext:
         RequireBypass = 0xB60

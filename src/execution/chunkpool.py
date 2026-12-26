@@ -2,16 +2,18 @@ import hashlib
 import threading
 
 from . import bytecode
+from ..update.offsets import getoffsets
 
-containeroffset = 0x110
-containerbuffer = 0x28
-containerlength = 0x20
-containercapacity = 0x18
-containerdigest = 0x00
+_offs = getoffsets()
+containeroffset = _offs.get("ModuleScript.ByteCode", 0x110)
+containerbuffer = _offs.get("ByteCode.Buffer", 0x28)
+containerlength = _offs.get("ByteCode.Length", 0x20)
+containercapacity = _offs.get("ByteCode.Capacity", 0x18)
+containerdigest = _offs.get("ByteCode.Digest", 0x00)
 digestsize = 16
-containersize = 0x50
-modulecachefield = 0x128
-flagfield = 0x120
+containersize = _offs.get("ByteCode.Size", 0x50)
+modulecachefield = _offs.get("ModuleScript.State", 0x128)
+flagfield = _offs.get("ModuleScript.Flag", 0x120)
 cachefields = (0x130, 0x138, 0x140)
 padbytes = 16
 holderpath = ("CoreGui", "bihost")

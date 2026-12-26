@@ -181,14 +181,23 @@ class service:
         if kind not in ("LocalScript", "ModuleScript", "Script", "CoreScript"):
             return ("", True)
 
-        offsets = [0x110, 0x120]
+        from ..update.offsets import getoffsets
+
+        offs = self.offs or getoffsets()
+        offsets = [
+            offs.get("LocalScript.ByteCode", 0x110),
+            offs.get("LocalScript.AltByteCode", 0x120),
+        ]
+        buf_off = offs.get("ByteCode.Buffer", 0x28)
+        len_off = offs.get("ByteCode.Length", 0x20)
+        cap_off = offs.get("ByteCode.Capacity", 0x18)
         for offset in offsets:
             container = self.mem.readptr(node.addr + offset)
             if not container or not (0x10000 < container < 0x7FFFFFFFFFFF):
                 continue
-            buffer = self.mem.readptr(container + 0x28)
-            length = self.mem.readptr(container + 0x20)
-            capacity = self.mem.readptr(container + 0x18)
+            buffer = self.mem.readptr(container + buf_off)
+            length = self.mem.readptr(container + len_off)
+            capacity = self.mem.readptr(container + cap_off)
             if not buffer or not length or length > 5000000:
                 continue
             if capacity < length:
