@@ -40,62 +40,74 @@ workspace_path = paths.workspacedir()
 save_path = os.path.join(paths.appdatadir(), "save.json")
 bindir = os.path.join(basedir, "bin")
 
-cornermovement = {
-    'bottom-left': lambda bx, by, ax, ay: (bx - ax, ay - by),
-    'top-left': lambda bx, by, ax, ay: (bx - ax, by - ay),
-    'top-right': lambda bx, by, ax, ay: (ax - bx, ay - by),
-    'bottom-right': lambda bx, by, ax, ay: (ax - bx, ay - by),
-    'left': lambda bx, by, ax, ay: (bx - ax, 0),
-    'right': lambda bx, by, ax, ay: (ax - bx, 0),
-    'top': lambda bx, by, ax, ay: (0, by - ay),
-    'bottom': lambda bx, by, ax, ay: (0, ay - by),
-}
-
-
-def x11pointer():
+def _round_window(window):
+    """Clip only the outer frame. Keep snapped and maximized windows flush."""
+    native = window.native
     if sys.platform == "win32":
-        return None
-    try:
-        x11 = ctypes.CDLL("libX11.so.6")
-        x11.XOpenDisplay.restype = ctypes.c_void_p
-        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
-        x11.XDefaultRootWindow.restype = ctypes.c_ulong
-        x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
-        x11.XQueryPointer.restype = ctypes.c_int
-        x11.XQueryPointer.argtypes = [
-            ctypes.c_void_p, ctypes.c_ulong,
-            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_ulong),
-            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
-            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
-            ctypes.POINTER(ctypes.c_uint),
-        ]
-        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
-        display = x11.XOpenDisplay(None)
-        if not display:
-            return None
-        try:
-            root = x11.XDefaultRootWindow(display)
-            rootreturn = ctypes.c_ulong()
-            childreturn = ctypes.c_ulong()
-            rootx = ctypes.c_int()
-            rooty = ctypes.c_int()
-            winx = ctypes.c_int()
-            winy = ctypes.c_int()
-            mask = ctypes.c_uint()
-            ok = x11.XQueryPointer(
-                display, root,
-                ctypes.byref(rootreturn), ctypes.byref(childreturn),
-                ctypes.byref(rootx), ctypes.byref(rooty),
-                ctypes.byref(winx), ctypes.byref(winy),
-                ctypes.byref(mask),
-            )
-        finally:
-            x11.XCloseDisplay(display)
-        if not ok:
-            return None
-        return (rootx.value, rooty.value, mask.value)
-    except Exception:
-        return None
+        # Windows 11 supports DWMWA_WINDOW_CORNER_PREFERENCE.
+        if sys.getwindowsversion().build >= 22000:
+            preference = ctypes.c_int(2)  # DWMWCP_ROUND
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(native.Handle.ToInt64()), 33,
+                ctypes.byref(preference), ctypes.sizeof(preference))
+        return
+
+    import cairo
+    import math
+    from gi.repository import Gdk, GLib
+
+    def update(widget, *_):
+        surface = widget.get_window()
+        if surface is None:
+            return
+        state = surface.get_state()
+        if state & (Gdk.WindowState.MAXIMIZED | Gdk.WindowState.FULLSCREEN | Gdk.WindowState.TILED):
+            widget.shape_combine_region(None)
+            return
+        width, height = widget.get_size()
+        radius = min(10, width // 2, height // 2)
+        region = cairo.Region(cairo.RectangleInt(0, radius, width, height - 2 * radius))
+        for y in range(radius):
+            inset = round(radius - math.sqrt(radius ** 2 - (radius - y - .5) ** 2))
+            for row in (y, height - 1 - y):
+                region.union(cairo.RectangleInt(inset, row, width - 2 * inset, 1))
+        widget.shape_combine_region(region)
+
+    def install():
+        native.connect("size-allocate", update)
+        native.connect("window-state-event", update)
+        update(native)
+
+    GLib.idle_add(install)
+
+
+def _gtk_window_drag(window, corner=None):
+    """Hand the gesture to GTK once, using the desktop's pointer coordinates."""
+    from gi.repository import Gdk, GLib
+
+    def begin():
+        widget = window.native
+        if widget is None or widget.get_window() is None:
+            return
+        pointer = widget.get_display().get_default_seat().get_pointer()
+        if pointer is None:
+            return
+        _, _, _, mask = widget.get_window().get_device_position(pointer)
+        if not mask & Gdk.ModifierType.BUTTON1_MASK:
+            return
+        _, x, y = pointer.get_position()
+        if corner is None:
+            widget.begin_move_drag(1, x, y, Gdk.CURRENT_TIME)
+        else:
+            edges = {
+                "top": Gdk.WindowEdge.NORTH, "bottom": Gdk.WindowEdge.SOUTH,
+                "left": Gdk.WindowEdge.WEST, "right": Gdk.WindowEdge.EAST,
+                "top-left": Gdk.WindowEdge.NORTH_WEST, "top-right": Gdk.WindowEdge.NORTH_EAST,
+                "bottom-left": Gdk.WindowEdge.SOUTH_WEST, "bottom-right": Gdk.WindowEdge.SOUTH_EAST,
+            }
+            widget.begin_resize_drag(edges[corner], 1, x, y, Gdk.CURRENT_TIME)
+
+    GLib.idle_add(begin)
 
 
 def linuxontop(title, enabled):
@@ -1233,101 +1245,19 @@ class BetterIncognitoInterfaceAPI:
             text = json.dumps(str(message or ""))
             self._attached_window.evaluate_js(f"notify({payload}, {text});")
 
-    def windowgeometry(self):
-        window = self._attached_window
-        if window is None:
-            return None
-        left = getattr(window, "x", None)
-        top = getattr(window, "y", None)
-        width = getattr(window, "width", None)
-        height = getattr(window, "height", None)
-        if left is None or top is None or width is None or height is None:
-            return None
-        return (left, top, width, height)
-
-    def linuxresize(self, corner):
-        pointer = x11pointer()
-        if pointer is None:
-            return
-        geometry = self.windowgeometry()
-        if geometry is None:
-            return
-        winXbefore, winYbefore, winWbefore, winHbefore = geometry
-        beforex, beforey, mask = pointer
-        if not (mask & 0x100):
-            return
-        window = self._attached_window
-        movement = cornermovement.get(corner)
-        if movement is None:
-            return
-        while True:
-            current = x11pointer()
-            if current is None:
-                break
-            afterx, aftery, currentmask = current
-            if not (currentmask & 0x100):
-                break
-            totalx, totaly = movement(beforex, beforey, afterx, aftery)
-            newX, newY = winXbefore, winYbefore
-            newWidth = winWbefore + totalx if corner not in ['top', 'bottom'] else winWbefore
-            newHeight = winHbefore + totaly if corner not in ['left', 'right'] else winHbefore
-            try:
-                window.resize(max(newWidth, self.MaxWidth), max(newHeight, self.MaxHeight))
-            except Exception:
-                break
-            if newWidth >= self.MaxWidth and newHeight >= self.MaxHeight:
-                newX = winXbefore if 'right' in corner or corner in ['top', 'bottom'] else winXbefore - totalx
-                newY = winYbefore if 'bottom' in corner or corner in ['left', 'right'] else winYbefore - totaly
-                try:
-                    window.move(newX, newY)
-                except Exception:
-                    break
-            beforex, beforey = afterx, aftery
-            winXbefore, winYbefore = newX, newY
-            time.sleep(0.001)
-
-    def linuxdrag(self):
-        pointer = x11pointer()
-        if pointer is None:
-            return
-        geometry = self.windowgeometry()
-        if geometry is None:
-            return
-        winXbefore, winYbefore, _, _ = geometry
-        beforex, beforey, mask = pointer
-        if not (mask & 0x100):
-            return
-        window = self._attached_window
-        while True:
-            current = x11pointer()
-            if current is None:
-                break
-            afterx, aftery, currentmask = current
-            if not (currentmask & 0x100):
-                break
-            newX = winXbefore + (afterx - beforex)
-            newY = winYbefore + (aftery - beforey)
-            try:
-                window.move(newX, newY)
-            except Exception:
-                break
-            winXbefore, winYbefore = newX, newY
-            beforex, beforey = afterx, aftery
-            time.sleep(0.001)
-
     def startResize(self, corner):
-        if sys.platform != "win32":
-            self.linuxresize(corner)
-            return
         edges = {'left': 1, 'right': 2, 'top': 3, 'top-left': 4,
                  'top-right': 5, 'bottom': 6, 'bottom-left': 7, 'bottom-right': 8}
         if corner not in edges:
             raise ValueError("Invalid resize edge")
+        if sys.platform != "win32":
+            _gtk_window_drag(self._attached_window, corner)
+            return
         self._nativeWindowAction(0x0112, 0xF000 + edges[corner])
 
     def startDrag(self):
         if sys.platform != "win32":
-            self.linuxdrag()
+            _gtk_window_drag(self._attached_window)
             return
         self._nativeWindowAction(0x00A1, 2, cursor_position=True)
 
@@ -1401,6 +1331,7 @@ class BetterIncognitoInterface:
             min_size=(self.interface_api.MaxWidth, self.interface_api.MaxHeight)
         )
         self.interface_api._attached_window = self.main_window
+        self.main_window.events.shown += lambda: _round_window(self.main_window)
         self.main_window.events.loaded += self.interface_api.consoleLoaded
         self.main_window.events.closed += self.interface_api.stopConsole
         self.main_window.events.closed += self.interface_api.stopFileWatcher
