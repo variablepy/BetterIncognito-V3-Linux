@@ -189,27 +189,46 @@ local blockedgame = {
 	load = true,
 }
 
-local blockedsets = {}
-local proxiedservices = { RunService = true, Stats = true, UserSettings = true, UserGameSettings = true }
-for name, methods in pairs(blockedservices) do
-	local set = {}
-	for _, method in ipairs(methods) do
-		set[string.lower(method)] = true
+-- Shared denials apply regardless of which protected object exposes the method.
+local blockedmethods = {
+	closebrowserwindow = true,
+	createandsavepropertyset = true,
+	emotehybridvideo = true,
+	evaluatejavascript = true,
+	getbrowsercount = true,
+	getfailedrequests = true,
+	registertestinterop = true,
+	runasync = true,
+	scopetime = true,
+	setbrowsersize = true,
+	setbrowservisible = true,
+	starttestsession = true,
+	stoptestsession = true,
+	takesnapshot = true,
+}
+
+local function blockedmethod(key)
+	if type(key) ~= "string" then
+		return false
 	end
-	blockedsets[name] = set
-	proxiedservices[name] = true
+	local name = string.lower(key)
+	return blockedmethods[name] == true or blockedgame[name] == true
+end
+
+for _, methods in pairs(blockedservices) do
+	for _, method in ipairs(methods) do
+		blockedmethods[string.lower(method)] = true
+	end
 end
 
 local blockeddomains = { "roblox.com", "roproxy.com" }
-local servicecache = setmetatable({}, { __mode = "k" })
-local _BLOCKED = newproxy(false)
 
 function bi.datamodelblocked(key)
-	return type(key) == "string" and blockedgame[string.lower(key)] == true
+	return blockedmethod(key)
 end
 
-function bi.blockservice(name)
-	return proxiedservices[name] == true
+function bi.methodblocked(key)
+	return blockedmethod(key)
 end
 
 function bi.blockedurl(url)
@@ -230,100 +249,4 @@ function bi.blockedurl(url)
 		end
 	end
 	return false
-end
-
-function bi.serviceproxy(name, real, gameproxy)
-	if servicecache[real] ~= nil then
-		return servicecache[real]
-	end
-	local proxy = newproxy(true)
-	local meta = getmetatable(proxy)
-	local blocked = blockedsets[name] or {}
-	meta._cache = {}
-	meta.__index = function(_, key)
-		local cached = meta._cache[key]
-		if cached ~= nil then
-			if cached == _BLOCKED then
-				return nil
-			end
-			return cached
-		end
-		local result = nil
-		if type(key) == "string" and blocked[string.lower(key)] then
-			meta._cache[key] = _BLOCKED
-			return nil
-		elseif name == "RunService" and key == "IsStudio" then
-			result = function()
-				return true
-			end
-		else
-			local ok, value = pcall(function()
-				return real[key]
-			end)
-			if not ok then
-				result = nil
-			elseif key == "Parent" then
-				result = gameproxy
-			elseif name == "Players" and key == "LocalPlayer" and type(value) ~= "nil" then
-				if servicecache[value] == nil then
-					local playerproxy = newproxy(true)
-					local playermeta = getmetatable(playerproxy)
-					local playerblocked = blockedsets["Player"] or {}
-					playermeta._cache = {}
-					playermeta.__index = function(_, playerkey)
-						local pcached = playermeta._cache[playerkey]
-						if pcached ~= nil then
-							if pcached == _BLOCKED then
-								return nil
-							end
-							return pcached
-						end
-						local playerresult = nil
-						if type(playerkey) == "string" and playerblocked[string.lower(playerkey)] then
-							playermeta._cache[playerkey] = _BLOCKED
-							return nil
-						else
-							local ok2, playervalue = pcall(function()
-								return value[playerkey]
-							end)
-							if not ok2 then
-								playerresult = nil
-							elseif type(playervalue) == "function" then
-								playerresult = function(_, ...)
-									return playervalue(value, ...)
-								end
-							else
-								playerresult = playervalue
-							end
-						end
-						playermeta._cache[playerkey] = playerresult
-						return playerresult
-					end
-					playermeta.__tostring = function()
-						return tostring(value)
-					end
-					servicecache[value] = playerproxy
-				end
-				result = servicecache[value]
-			elseif type(value) == "function" then
-				result = function(_, ...)
-					return value(real, ...)
-				end
-			else
-				result = value
-			end
-		end
-		meta._cache[key] = result
-		return result
-	end
-	meta.__newindex = function(_, key, value)
-		pcall(function()
-			real[key] = value
-		end)
-	end
-	meta.__tostring = function()
-		return tostring(real)
-	end
-	servicecache[real] = proxy
-	return proxy
 end

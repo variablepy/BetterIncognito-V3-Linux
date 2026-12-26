@@ -139,10 +139,17 @@ task.spawn(function()
 			retired = true
 		elseif status == 200 then
 			failures = 0
-			local ok, chunk = pcall(require, slots[index])
+			local ok, chunk = pcall(bi.rawrequire, bi.unwrap(slots[index]))
 			if ok and type(chunk) == "function" then
 				pcall(setfenv, chunk, getfenv(0))
-				task.spawn(pcall, chunk)
+				task.spawn(function()
+					local ran, problem = pcall(chunk)
+					if not ran then
+						warn(tostring(problem))
+					end
+				end)
+			elseif not ok then
+				warn(tostring(chunk))
 			end
 		elseif type(status) ~= "number" or status == 0 then
 			failures = failures + 1
@@ -272,8 +279,8 @@ class runtime:
     def epilogue(self):
         return (
             "\nbi.gameenv = bi.buildgameenv()\n\nbi.finish()\n"
-            "\nlocal installproxy = bi.getfunc(\"installgameproxy\")\n"
-            "if type(installproxy) == \"function\" then\n\tpcall(installproxy)\nend\n"
+            "\nassert(type(bi.installgameproxy) == \"function\", \"Security proxy installer missing\")\n"
+            "assert(bi.installgameproxy() ~= nil, \"Security proxy installation failed\")\n"
         )
 
     def loadenvironment(self, portnumber=None):
