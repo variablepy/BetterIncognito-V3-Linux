@@ -1966,6 +1966,14 @@ content=r"""
         .left-drag-bar { gap: 8px; }
         .left-drag-bar h2 { font-size: 15px; letter-spacing: -.45px; margin: 0; }
         #version_app, .actions { display: none; }
+        .drag > #attach {
+            margin-left: auto;
+            margin-right: 8px;
+            padding: 0 9px;
+            background: transparent;
+        }
+        .drag > #attach:is(:hover, :focus-visible) { color: var(--accent); }
+        :is(.starting, .choosing) .drag > #attach { visibility: hidden; }
         .top-island { position: absolute; left: 50%; transform: translateX(-50%); }
         .top-navigation { background: var(--surface, #242424); padding: 4px; border-radius: 24px; gap: 3px; }
         .window-controls {
@@ -7143,11 +7151,12 @@ content=r"""
             if (original) {
                 document.querySelector('.actions').prepend(actions);
                 tabBar.prepend(filesToggle);
-                document.querySelector('.status-holder').append(indicator);
+                document.querySelector('.status-holder').append(attachButton, indicator);
             } else {
                 tabBar.before(actions);
                 actions.append(filesToggle, consoleButton);
                 versionLabel.after(indicator);
+                dragRegion.querySelector('.window-controls').before(attachButton);
             }
             document.querySelector('.left-drag-bar h2').textContent = original ? 'BETTER INCOGNITO' : 'BetterIncognito';
             document.getElementById('windowPanel').hidden = false;
