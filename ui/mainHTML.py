@@ -3593,7 +3593,7 @@ content=r"""
             </div>
         </div>
     </div>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.33.0/min/vs/loader.js"></script>
+    <script src="monaco/loader.js"></script>
     <script>
         function makeIcon(markup) {
             const template = document.createElement('template');
@@ -3650,6 +3650,7 @@ content=r"""
         const fontSizeSlider = document.getElementById('fontSizeSlider');
         const resetEditorSettingsButton = document.getElementById('resetEditorSettings');
         const editorSettingDefaults = { luaSuggestions: true, minimap: true, smoothCursor: true, smoothScroll: true, fontSize: 14 };
+        let editorSuggestionsEnabled = editorSettingDefaults.luaSuggestions;
 
         function setToggleVisual(button, enabled) {
             button.setAttribute('data-enabled', String(enabled));
@@ -3661,7 +3662,1371 @@ content=r"""
         const settingsBackground = document.querySelector('.settings-background');
         const hubBackground = document.querySelector('.hub-background');
         let activeNavigationView = 0;
-        const autocompleteData = {};
+const autocompleteData = Object.create(null);
+const autocompleteMeta = Object.create(null);
+const autocompleteEnums = Object.create(null);
+const autocompleteGlobals = new Map();
+const autocompleteSet = new Map();
+const autocompleteServices = new Map();
+const autocompleteClassDocs = Object.create(null);
+const luaKeywords = 'and break continue do else elseif end for function if in local not or repeat return then until while'.split(' ');
+const luaConstants = 'true false nil'.split(' ');
+const completionSnippets = [
+    { label: 'function', kind: 'snippet', detail: 'Function declaration', insertText: 'function ${1:name}()\n\t$0\nend' },
+    { label: 'local function', kind: 'snippet', detail: 'Local function', insertText: 'local function ${1:name}()\n\t$0\nend' },
+    { label: 'if', kind: 'keyword', detail: 'If statement', insertText: 'if ${1:condition} then\n\t$0\nend' },
+    { label: 'if else', kind: 'keyword', detail: 'If/else statement', insertText: 'if ${1:condition} then\n\t$0\nelse\n\t\nend' },
+    { label: 'for', kind: 'keyword', detail: 'Numeric for loop', insertText: 'for ${1:var} = ${2:start}, ${3:end}, ${4:step} do\n\t$0\nend' },
+    { label: 'for in', kind: 'keyword', detail: 'Generic for loop', insertText: 'for ${1:key}, ${2:value} in pairs(${3:table}) do\n\t$0\nend' },
+    { label: 'while', kind: 'keyword', detail: 'While loop', insertText: 'while ${1:condition} do\n\t$0\nend' },
+    { label: 'repeat', kind: 'keyword', detail: 'Repeat loop', insertText: 'repeat\n\t$0\nuntil ${1:condition}' },
+    { label: 'do', kind: 'keyword', detail: 'Do block', insertText: 'do\n\t$0\nend' },
+    { label: 'local', kind: 'keyword', detail: 'Local variable', insertText: 'local ${1:name} = ${0:value}' },
+    { label: 'return', kind: 'keyword', detail: 'Return statement', insertText: 'return ${0}' }
+];
+const snippetLabels = new Set(completionSnippets.map(snippet => snippet.label));
+const builtinGlobalFunctions = 'print warn error assert require type typeof tostring tonumber pairs ipairs next pcall xpcall select unpack rawget rawset rawequal rawlen getmetatable setmetatable getfenv setfenv loadstring newproxy collectgarbage wait delay spawn tick time elapsedTime settings UserSettings gcinfo printidentity version stats'.split(' ');
+const builtinGlobalNames = 'game workspace script plugin shared _G _VERSION Enum Instance Vector2 Vector3 Vector2int16 Vector3int16 CFrame Color3 BrickColor UDim UDim2 Ray Random TweenInfo NumberRange NumberSequence NumberSequenceKeypoint ColorSequence ColorSequenceKeypoint Rect Region3 Region3int16 Axes Faces PhysicalProperties RaycastParams OverlapParams PathWaypoint DateTime Font SharedTable DockWidgetPluginGuiInfo FloatCurveKey CatalogSearchParams task math string table coroutine os debug utf8 bit32'.split(' ');
+const builtinVariableNames = new Set('game workspace script plugin shared _G _VERSION'.split(' '));
+const builtinModuleNames = new Set('task math string table coroutine os debug utf8 bit32'.split(' '));
+const builtinPreferredServices = 'Players Workspace Lighting ReplicatedStorage ReplicatedFirst ServerScriptService ServerStorage StarterGui StarterPack StarterPlayer Teams Debris SoundService TweenService RunService UserInputService ContextActionService GuiService HttpService DataStoreService MemoryStoreService MessagingService MarketplaceService TeleportService CollectionService PhysicsService PathfindingService LocalizationService TextChatService TextService Chat ProximityPromptService PolicyService BadgeService GamePassService InsertService AssetService AvatarEditorService GroupService SocialService UserService HapticService VRService VoiceChatService VirtualUser ContentProvider KeyframeSequenceProvider Selection Stats CoreGui CaptureService ChangeHistoryService StudioService ScriptEditorService MaterialService LogService ExperienceService MatchmakingService WebSocketService'.split(' ');
+const builtinServiceNames = new Set([
+    ...builtinPreferredServices,
+    ...'AccountService AnimationClipProvider AvatarCreationService CacheableContentProvider ContentProvider CoreGui CorePackages Debris Geometry KeyframeSequenceProvider Lighting Players ReplicatedFirst ReplicatedStorage ScriptContext Selection ServerStorage StarterGui StarterPack StarterPlayer Stats Teams UserGameSettings VirtualUser Workspace'.split(' ')
+]);
+const preferredServiceOrder = new Map(builtinPreferredServices.map((name, index) => [name, index]));
+const dataModelServiceMembers = 'Players Workspace Lighting Teams Debris ReplicatedStorage ReplicatedFirst ServerScriptService ServerStorage StarterGui StarterPack StarterPlayer SoundService Chat TextChatService LocalizationService PathfindingService CollectionService PhysicsService TweenService RunService UserInputService ContextActionService GuiService HttpService DataStoreService MarketplaceService TeleportService MessagingService MemoryStoreService TextService ProximityPromptService'.split(' ');
+const characterChildTypes = {
+    Humanoid: 'Humanoid',
+    HumanoidRootPart: 'BasePart',
+    Head: 'BasePart',
+    Torso: 'BasePart',
+    UpperTorso: 'BasePart',
+    LowerTorso: 'BasePart',
+    LeftUpperArm: 'BasePart',
+    LeftLowerArm: 'BasePart',
+    LeftHand: 'BasePart',
+    RightUpperArm: 'BasePart',
+    RightLowerArm: 'BasePart',
+    RightHand: 'BasePart',
+    LeftUpperLeg: 'BasePart',
+    LeftLowerLeg: 'BasePart',
+    LeftFoot: 'BasePart',
+    RightUpperLeg: 'BasePart',
+    RightLowerLeg: 'BasePart',
+    RightFoot: 'BasePart',
+    LeftArm: 'BasePart',
+    RightArm: 'BasePart',
+    LeftLeg: 'BasePart',
+    RightLeg: 'BasePart',
+    Animate: 'LocalScript',
+    Shirt: 'Shirt',
+    Pants: 'Pants',
+    ShirtGraphic: 'ShirtGraphic',
+    BodyColors: 'BodyColors'
+};
+const builtinLibraries = {
+    math: 'abs acos asin atan atan2 ceil clamp cos cosh deg exp floor fmod frexp huge ldexp log log10 max min modf noise pi pow rad random randomseed round sign sin sinh sqrt tan tanh tointeger type ult'.split(' '),
+    string: 'byte char find format gmatch gsub len lower match pack packsize rep reverse split sub unpack upper'.split(' '),
+    table: 'clear clone concat create find foreach foreachi freeze getn insert isfrozen maxn move pack remove sort unpack'.split(' '),
+    task: 'cancel defer delay desynchronize spawn synchronize wait'.split(' '),
+    coroutine: 'close create isyieldable resume running status wrap yield'.split(' '),
+    os: 'clock date difftime execute exit getenv remove rename setlocale time tmpname'.split(' '),
+    debug: 'getconstants getfenv getinfo getlocal getmetatable getproto getprotos getregistry getstack getupvalue gethook info profilebegin profileend setconstant setfenv sethook setlocal setmetatable setstack setupvalue traceback'.split(' '),
+    utf8: 'char charpattern codepoint codes graphemes len nfcnormalize nfdnormalize offset'.split(' '),
+    bit32: 'arshift band bnot bor btest bxor extract lrotate lshift replace rrotate rshift'.split(' ')
+};
+const builtinTypes = {
+    DataModel: {
+        methods: 'BindToClose FindFirstChild FindFirstChildOfClass FindFirstChildWhichIsA GetAttribute GetAttributes GetChildren GetDescendants GetService IsA IsDescendantOf SetAttribute WaitForChild Destroy Clone'.split(' '),
+        props: 'Name ClassName Parent PlaceId GameId JobId CreatorId Workspace Players Lighting ReplicatedStorage ReplicatedFirst ServerScriptService ServerStorage StarterGui StarterPack StarterPlayer SoundService TweenService RunService UserInputService HttpService DataStoreService MarketplaceService TeleportService Chat TextChatService Debris CollectionService PhysicsService PathfindingService LocalizationService VirtualUser'.split(' ')
+    },
+    Workspace: {
+        methods: 'FindFirstChild FindFirstChildOfClass GetChildren GetDescendants WaitForChild Raycast GetPartBoundsInBox GetPartBoundsInRadius GetPartsInPart Destroy Clone IsA'.split(' '),
+        props: 'CurrentCamera Gravity FallenPartsDestroyHeight FilteringEnabled StreamingEnabled Terrain Name Parent ClassName'.split(' ')
+    },
+    Script: {
+        methods: 'FindFirstChild FindFirstChildOfClass GetChildren GetDescendants WaitForChild Destroy Clone IsA'.split(' '),
+        props: 'Source Enabled Disabled Name Parent ClassName'.split(' ')
+    },
+    Plugin: {
+        methods: 'GetMouse SetSetting GetSetting CreateToolbar CreateDockWidgetGui'.split(' '),
+        props: []
+    },
+    Instance: {
+        methods: 'new fromExisting FindFirstChild FindFirstChildOfClass FindFirstChildWhichIsA GetAttribute GetAttributes GetChildren GetDescendants IsA IsDescendantOf WaitForChild Destroy Clone'.split(' '),
+        props: 'Name ClassName Parent Archivable'.split(' ')
+    },
+    Vector3: {
+        methods: 'new FromNormalId FromAxis Dot Cross Lerp'.split(' '),
+        props: 'X Y Z Magnitude Unit Zero One'.split(' ')
+    },
+    Vector2: {
+        methods: 'new Dot Cross Lerp'.split(' '),
+        props: 'X Y Magnitude Unit Zero One'.split(' ')
+    },
+    CFrame: {
+        methods: 'new fromEulerAnglesXYZ fromEulerAnglesYXZ Angles lookAt fromAxisAngle fromMatrix Lerp ToWorldSpace ToObjectSpace Inverse'.split(' '),
+        props: 'Position Rotation X Y Z LookVector RightVector UpVector'.split(' ')
+    },
+    Color3: {
+        methods: 'new fromRGB fromHSV fromHex toHSV ToHSV'.split(' '),
+        props: 'R G B'.split(' ')
+    },
+    UDim: {
+        methods: 'new'.split(' '),
+        props: 'Scale Offset'.split(' ')
+    },
+    UDim2: {
+        methods: 'new fromScale fromOffset'.split(' '),
+        props: 'X Y Width Height'.split(' ')
+    },
+    Ray: { methods: 'new'.split(' '), props: 'Origin Direction'.split(' ') },
+    Random: { methods: 'new NextNumber NextInteger NextUnitVector Shuffle Clone'.split(' '), props: [] },
+    TweenInfo: { methods: 'new'.split(' '), props: 'Time EasingStyle EasingDirection RepeatCount Reverses DelayTime'.split(' ') },
+    BrickColor: { methods: 'new random White Gray Black Red Blue Green Yellow'.split(' '), props: 'Name Number Color'.split(' ') }
+};
+const globalTypeAliases = { game: 'DataModel', workspace: 'Workspace', script: 'Script', plugin: 'Plugin' };
+const builtinClassParents = {
+    PVInstance: 'Instance',
+    BasePart: 'PVInstance',
+    Part: 'BasePart',
+    FormFactorPart: 'BasePart',
+    MeshPart: 'BasePart',
+    WedgePart: 'BasePart',
+    CornerWedgePart: 'BasePart',
+    TrussPart: 'BasePart',
+    VehicleSeat: 'BasePart',
+    Seat: 'Part',
+    SpawnLocation: 'Part',
+    UnionOperation: 'Part',
+    Model: 'PVInstance',
+    Workspace: 'Model',
+    WorldModel: 'Model',
+    GuiBase2d: 'Instance',
+    LayerCollector: 'GuiBase2d',
+    ScreenGui: 'LayerCollector',
+    BillboardGui: 'LayerCollector',
+    SurfaceGui: 'LayerCollector',
+    GuiObject: 'GuiBase2d',
+    Frame: 'GuiObject',
+    TextLabel: 'GuiObject',
+    TextButton: 'GuiObject',
+    ImageLabel: 'GuiObject',
+    ImageButton: 'GuiObject',
+    TextBox: 'GuiObject',
+    ScrollingFrame: 'GuiObject',
+    CanvasGroup: 'GuiObject',
+    ViewportFrame: 'GuiObject',
+    ValueBase: 'Instance',
+    IntValue: 'ValueBase',
+    StringValue: 'ValueBase',
+    BoolValue: 'ValueBase',
+    NumberValue: 'ValueBase',
+    ObjectValue: 'ValueBase',
+    CFrameValue: 'ValueBase',
+    Vector3Value: 'ValueBase',
+    BrickColorValue: 'ValueBase',
+    Color3Value: 'ValueBase',
+    LuaSourceContainer: 'Instance',
+    BaseScript: 'LuaSourceContainer',
+    Script: 'BaseScript',
+    LocalScript: 'BaseScript',
+    ModuleScript: 'LuaSourceContainer',
+    UIComponent: 'Instance',
+    UICorner: 'UIComponent',
+    UIStroke: 'UIComponent',
+    UIGradient: 'UIComponent',
+    UIPadding: 'UIComponent',
+    UIListLayout: 'UIComponent',
+    UIGridLayout: 'UIComponent',
+    UIScale: 'UIComponent',
+    UIAspectRatioConstraint: 'UIComponent'
+};
+
+const apiMemberTypes = {"parents":{"Instance":"Object","Accoutrement":"Instance","Accessory":"Accoutrement","Hat":"Accoutrement","AdPortal":"Instance","AdService":"Instance","AdvancedDragger":"Instance","AnalyticsService":"Instance","Animation":"Instance","AnimationClip":"Instance","CurveAnimation":"AnimationClip","KeyframeSequence":"AnimationClip","AnimationClipProvider":"Instance","AnimationController":"Instance","AnimationFromVideoCreatorService":"Instance","AnimationFromVideoCreatorStudioService":"Instance","AnimationRigData":"Instance","AnimationStreamTrack":"Instance","AnimationTrack":"Instance","Animator":"Instance","AppUpdateService":"Instance","AssetCounterService":"Instance","AssetDeliveryProxy":"Instance","AssetImportService":"Instance","AssetManagerService":"Instance","AssetPatchSettings":"Instance","AssetService":"Instance","Atmosphere":"Instance","Attachment":"Instance","Bone":"Attachment","AudioAnalyzer":"Instance","AudioChorus":"Instance","AudioCompressor":"Instance","AudioDeviceInput":"Instance","AudioDeviceOutput":"Instance","AudioDistortion":"Instance","AudioEcho":"Instance","AudioEmitter":"Instance","AudioEqualizer":"Instance","AudioFader":"Instance","AudioFlanger":"Instance","AudioListener":"Instance","AudioPitchShifter":"Instance","AudioPlayer":"Instance","AudioReverb":"Instance","AudioSearchParams":"Instance","AvatarChatService":"Instance","AvatarEditorService":"Instance","AvatarImportService":"Instance","Backpack":"Instance","BadgeService":"Instance","BaseImportData":"Instance","AnimationImportData":"BaseImportData","FacsImportData":"BaseImportData","GroupImportData":"BaseImportData","JointImportData":"BaseImportData","MaterialImportData":"BaseImportData","MeshImportData":"BaseImportData","RootImportData":"BaseImportData","BasePlayerGui":"Instance","CoreGui":"BasePlayerGui","PlayerGui":"BasePlayerGui","StarterGui":"BasePlayerGui","RemoteEvent":"BaseRemoteEvent","BaseWrap":"Instance","WrapLayer":"BaseWrap","WrapTarget":"BaseWrap","Beam":"Instance","BindableEvent":"Instance","BindableFunction":"Instance","BodyMover":"Instance","BodyAngularVelocity":"BodyMover","BodyForce":"BodyMover","BodyGyro":"BodyMover","BodyPosition":"BodyMover","BodyThrust":"BodyMover","BodyVelocity":"BodyMover","RocketPropulsion":"BodyMover","Breakpoint":"Instance","BrowserService":"Instance","CacheableContentProvider":"Instance","HSRDataContentProvider":"CacheableContentProvider","MeshContentProvider":"CacheableContentProvider","SolidModelContentProvider":"CacheableContentProvider","CalloutService":"Instance","CaptureService":"Instance","ChangeHistoryService":"Instance","CharacterAppearance":"Instance","BodyColors":"CharacterAppearance","CharacterMesh":"CharacterAppearance","Clothing":"CharacterAppearance","Pants":"Clothing","Shirt":"Clothing","ShirtGraphic":"CharacterAppearance","Skin":"CharacterAppearance","Chat":"Instance","ClickDetector":"Instance","DragDetector":"ClickDetector","Clouds":"Instance","ClusterPacketCache":"Instance","Collaborator":"Instance","CollaboratorsService":"Instance","CollectionService":"Instance","Configuration":"Instance","ConfigureServerService":"Instance","Constraint":"Instance","AlignOrientation":"Constraint","AlignPosition":"Constraint","AngularVelocity":"Constraint","BallSocketConstraint":"Constraint","HingeConstraint":"Constraint","LineForce":"Constraint","LinearVelocity":"Constraint","PlaneConstraint":"Constraint","Plane":"PlaneConstraint","RigidConstraint":"Constraint","RodConstraint":"Constraint","RopeConstraint":"Constraint","SlidingBallConstraint":"Constraint","CylindricalConstraint":"SlidingBallConstraint","PrismaticConstraint":"SlidingBallConstraint","SpringConstraint":"Constraint","Torque":"Constraint","TorsionSpringConstraint":"Constraint","UniversalConstraint":"Constraint","VectorForce":"Constraint","ContentProvider":"Instance","ContextActionService":"Instance","Controller":"Instance","HumanoidController":"Controller","SkateboardController":"Controller","VehicleController":"Controller","ControllerBase":"Instance","AirController":"ControllerBase","ClimbController":"ControllerBase","GroundController":"ControllerBase","SwimController":"ControllerBase","ControllerManager":"Instance","ControllerService":"Instance","CookiesService":"Instance","CorePackages":"Instance","CoreScriptDebuggingManagerHelper":"Instance","CoreScriptSyncService":"Instance","CrossDMScriptChangeListener":"Instance","CustomEvent":"Instance","CustomEventReceiver":"Instance","DataModelMesh":"Instance","BevelMesh":"DataModelMesh","BlockMesh":"BevelMesh","CylinderMesh":"BevelMesh","FileMesh":"DataModelMesh","SpecialMesh":"FileMesh","DataModelSession":"Instance","DataStoreIncrementOptions":"Instance","DataStoreInfo":"Instance","DataStoreKey":"Instance","DataStoreKeyInfo":"Instance","DataStoreObjectVersionInfo":"Instance","DataStoreOptions":"Instance","DataStoreService":"Instance","DataStoreSetOptions":"Instance","Debris":"Instance","DebugSettings":"Instance","DebuggablePluginWatcher":"Instance","DebuggerBreakpoint":"Instance","DebuggerConnection":"Instance","LocalDebuggerConnection":"DebuggerConnection","DebuggerConnectionManager":"Instance","DebuggerLuaResponse":"Instance","DebuggerManager":"Instance","DebuggerUIService":"Instance","DebuggerVariable":"Instance","DebuggerWatch":"Instance","DeviceIdService":"Instance","Dialog":"Instance","DialogChoice":"Instance","DraftsService":"Instance","Dragger":"Instance","DraggerService":"Instance","EulerRotationCurve":"Instance","EventIngestService":"Instance","ExperienceAuthService":"Instance","ExperienceInviteOptions":"Instance","ExperienceNotificationService":"Instance","Explosion":"Instance","FaceAnimatorService":"Instance","FaceControls":"Instance","FaceInstance":"Instance","Decal":"FaceInstance","Texture":"Decal","FacialAnimationRecordingService":"Instance","FacialAnimationStreamingServiceStats":"Instance","FacialAnimationStreamingServiceV2":"Instance","FacialAnimationStreamingSubsessionStats":"Instance","Feature":"Instance","Hole":"Feature","MotorFeature":"Feature","File":"Instance","Fire":"Instance","FlagStandService":"Instance","FloatCurve":"Instance","FlyweightService":"Instance","CSGDictionaryService":"FlyweightService","NonReplicatedCSGDictionaryService":"FlyweightService","Folder":"Instance","ForceField":"Instance","FriendService":"Instance","FunctionalTest":"Instance","GamePassService":"Instance","GameSettings":"Instance","GamepadService":"Instance","Geometry":"Instance","GeometryService":"Instance","GetTextBoundsParams":"Instance","GlobalDataStore":"Instance","DataStore":"GlobalDataStore","OrderedDataStore":"GlobalDataStore","GroupService":"Instance","GuiBase":"Instance","GuiBase2d":"GuiBase","GuiObject":"GuiBase2d","CanvasGroup":"GuiObject","Frame":"GuiObject","GuiButton":"GuiObject","ImageButton":"GuiButton","TextButton":"GuiButton","GuiLabel":"GuiObject","ImageLabel":"GuiLabel","TextLabel":"GuiLabel","ScrollingFrame":"GuiObject","TextBox":"GuiObject","VideoFrame":"GuiObject","ViewportFrame":"GuiObject","LayerCollector":"GuiBase2d","BillboardGui":"LayerCollector","PluginGui":"LayerCollector","DockWidgetPluginGui":"PluginGui","QWidgetPluginGui":"PluginGui","ScreenGui":"LayerCollector","GuiMain":"ScreenGui","SurfaceGuiBase":"LayerCollector","AdGui":"SurfaceGuiBase","SurfaceGui":"SurfaceGuiBase","GuiBase3d":"GuiBase","FloorWire":"GuiBase3d","InstanceAdornment":"GuiBase3d","SelectionBox":"InstanceAdornment","PVAdornment":"GuiBase3d","HandleAdornment":"PVAdornment","BoxHandleAdornment":"HandleAdornment","ConeHandleAdornment":"HandleAdornment","CylinderHandleAdornment":"HandleAdornment","ImageHandleAdornment":"HandleAdornment","LineHandleAdornment":"HandleAdornment","SphereHandleAdornment":"HandleAdornment","WireframeHandleAdornment":"HandleAdornment","ParabolaAdornment":"PVAdornment","SelectionSphere":"PVAdornment","PartAdornment":"GuiBase3d","HandlesBase":"PartAdornment","ArcHandles":"HandlesBase","Handles":"HandlesBase","SurfaceSelection":"PartAdornment","SelectionLasso":"GuiBase3d","SelectionPartLasso":"SelectionLasso","SelectionPointLasso":"SelectionLasso","GuiService":"Instance","GuidRegistryService":"Instance","HapticService":"Instance","HeightmapImporterService":"Instance","HiddenSurfaceRemovalAsset":"Instance","Highlight":"Instance","Hopper":"Instance","HttpRbxApiService":"Instance","HttpRequest":"Instance","HttpService":"Instance","Humanoid":"Instance","HumanoidDescription":"Instance","IKControl":"Instance","ILegacyStudioBridge":"Instance","LegacyStudioBridge":"ILegacyStudioBridge","IXPService":"Instance","AssetImportSession":"ImportSession","IncrementalPatchBuilder":"Instance","InputObject":"Instance","InsertService":"Instance","JointInstance":"Instance","DynamicRotate":"JointInstance","RotateP":"DynamicRotate","RotateV":"DynamicRotate","Glue":"JointInstance","ManualSurfaceJointInstance":"JointInstance","ManualGlue":"ManualSurfaceJointInstance","ManualWeld":"ManualSurfaceJointInstance","Motor":"JointInstance","Motor6D":"Motor","Rotate":"JointInstance","Snap":"JointInstance","VelocityMotor":"JointInstance","Weld":"JointInstance","JointsService":"Instance","KeyboardService":"Instance","Keyframe":"Instance","KeyframeMarker":"Instance","KeyframeSequenceProvider":"Instance","LanguageService":"Instance","Light":"Instance","PointLight":"Light","SpotLight":"Light","SurfaceLight":"Light","Lighting":"Instance","LiveScriptingService":"Instance","LocalStorageService":"Instance","AppStorageService":"LocalStorageService","UserStorageService":"LocalStorageService","LocalizationService":"Instance","LocalizationTable":"Instance","CloudLocalizationTable":"LocalizationTable","LodDataEntity":"Instance","LodDataService":"Instance","LogService":"Instance","LoginService":"Instance","LuaSettings":"Instance","LuaSourceContainer":"Instance","BaseScript":"LuaSourceContainer","CoreScript":"BaseScript","Script":"BaseScript","LocalScript":"Script","ModuleScript":"LuaSourceContainer","LuaWebService":"Instance","LuauScriptAnalyzerService":"Instance","MarkerCurve":"Instance","MarketplaceService":"Instance","MaterialGenerationService":"Instance","MaterialService":"Instance","MaterialVariant":"Instance","MemStorageConnection":"Instance","MemStorageService":"Instance","MemoryStoreHashMap":"Instance","MemoryStoreQueue":"Instance","MemoryStoreService":"Instance","MemoryStoreSortedMap":"Instance","Message":"Instance","Hint":"Message","MessageBusConnection":"Instance","MessageBusService":"Instance","MessagingService":"Instance","MetaBreakpoint":"Instance","MetaBreakpointContext":"Instance","MetaBreakpointManager":"Instance","Mouse":"Instance","PlayerMouse":"Mouse","PluginMouse":"Mouse","MouseService":"Instance","MultipleDocumentInterfaceInstance":"Instance","NetworkMarker":"Instance","NetworkPeer":"Instance","NetworkClient":"NetworkPeer","NetworkServer":"NetworkPeer","NetworkReplicator":"Instance","ClientReplicator":"NetworkReplicator","ServerReplicator":"NetworkReplicator","NetworkSettings":"Instance","NoCollisionConstraint":"Instance","NotificationService":"Instance","OmniRecommendationsService":"Instance","OpenCloudApiV1":"Instance","OpenCloudService":"Instance","PVInstance":"Instance","BasePart":"PVInstance","CornerWedgePart":"BasePart","FormFactorPart":"BasePart","Part":"FormFactorPart","FlagStand":"Part","Platform":"Part","Seat":"Part","SkateboardPlatform":"Part","SpawnLocation":"Part","WedgePart":"FormFactorPart","Terrain":"BasePart","TriangleMeshPart":"BasePart","MeshPart":"TriangleMeshPart","PartOperation":"TriangleMeshPart","IntersectOperation":"PartOperation","NegateOperation":"PartOperation","UnionOperation":"PartOperation","TrussPart":"BasePart","VehicleSeat":"BasePart","Camera":"PVInstance","Model":"PVInstance","Actor":"Model","BackpackItem":"Model","HopperBin":"BackpackItem","Tool":"BackpackItem","Flag":"Tool","Status":"Model","WorldRoot":"Model","Workspace":"WorldRoot","WorldModel":"WorldRoot","PackageLink":"Instance","PackageService":"Instance","PackageUIService":"Instance","Pages":"Instance","AudioPages":"Pages","CatalogPages":"Pages","DataStoreKeyPages":"Pages","DataStoreListingPages":"Pages","DataStorePages":"Pages","DataStoreVersionPages":"Pages","FriendPages":"Pages","InventoryPages":"Pages","OutfitPages":"Pages","StandardPages":"Pages","PartOperationAsset":"Instance","ParticleEmitter":"Instance","PatchBundlerFileWatch":"Instance","PatchMapping":"Instance","Path":"Instance","PathfindingLink":"Instance","PathfindingModifier":"Instance","PathfindingService":"Instance","PausedState":"Instance","PausedStateBreakpoint":"PausedState","PausedStateException":"PausedState","PermissionsService":"Instance","PhysicsService":"Instance","PhysicsSettings":"Instance","PlaceStatsService":"Instance","PlacesService":"Instance","PlatformFriendsService":"Instance","Player":"Instance","PlayerEmulatorService":"Instance","PlayerScripts":"Instance","Players":"Instance","Plugin":"Instance","PluginAction":"Instance","PluginCapabilities":"Instance","PluginDebugService":"Instance","PluginDragEvent":"Instance","PluginGuiService":"Instance","PluginManagementService":"Instance","PluginManager":"Instance","PluginManagerInterface":"Instance","PluginMenu":"Instance","PluginPolicyService":"Instance","PluginToolbar":"Instance","PluginToolbarButton":"Instance","PointsService":"Instance","PolicyService":"Instance","PoseBase":"Instance","NumberPose":"PoseBase","Pose":"PoseBase","PostEffect":"Instance","BloomEffect":"PostEffect","BlurEffect":"PostEffect","ColorCorrectionEffect":"PostEffect","DepthOfFieldEffect":"PostEffect","SunRaysEffect":"PostEffect","ProcessInstancePhysicsService":"Instance","ProximityPrompt":"Instance","ProximityPromptService":"Instance","PublishService":"Instance","RbxAnalyticsService":"Instance","ReflectionMetadata":"Instance","ReflectionMetadataCallbacks":"Instance","ReflectionMetadataClasses":"Instance","ReflectionMetadataEnums":"Instance","ReflectionMetadataEvents":"Instance","ReflectionMetadataFunctions":"Instance","ReflectionMetadataItem":"Instance","ReflectionMetadataClass":"ReflectionMetadataItem","ReflectionMetadataEnum":"ReflectionMetadataItem","ReflectionMetadataEnumItem":"ReflectionMetadataItem","ReflectionMetadataMember":"ReflectionMetadataItem","ReflectionMetadataProperties":"Instance","ReflectionMetadataYieldFunctions":"Instance","RemoteCursorService":"Instance","RemoteDebuggerServer":"Instance","RemoteFunction":"Instance","RenderSettings":"Instance","RenderingTest":"Instance","ReplicatedFirst":"Instance","ReplicatedStorage":"Instance","RobloxPluginGuiService":"Instance","RobloxReplicatedStorage":"Instance","RobloxServerStorage":"Instance","RomarkService":"Instance","RotationCurve":"Instance","RtMessagingService":"Instance","RunService":"Instance","RuntimeScriptService":"Instance","SafetyService":"Instance","ScreenshotHud":"Instance","ScriptBuilder":"Instance","SyncScriptBuilder":"ScriptBuilder","ScriptChangeService":"Instance","ScriptCloneWatcher":"Instance","ScriptCloneWatcherHelper":"Instance","ScriptCommitService":"Instance","ScriptContext":"Instance","ScriptDebugger":"Instance","ScriptDocument":"Instance","ScriptEditorService":"Instance","ScriptRegistrationService":"Instance","ScriptRuntime":"Instance","ScriptService":"Instance","Selection":"Instance","SelectionHighlightManager":"Instance","SensorBase":"Instance","BuoyancySensor":"SensorBase","ControllerSensor":"SensorBase","ControllerPartSensor":"ControllerSensor","ServerScriptService":"Instance","ServerStorage":"Instance","ServiceProvider":"Instance","DataModel":"ServiceProvider","GenericSettings":"ServiceProvider","GlobalSettings":"GenericSettings","UserSettings":"GenericSettings","ServiceVisibilityService":"Instance","SessionService":"Instance","SharedTableRegistry":"Instance","Sky":"Instance","Smoke":"Instance","SmoothVoxelsUpgraderService":"Instance","SocialService":"Instance","Sound":"Instance","SoundEffect":"Instance","ChorusSoundEffect":"SoundEffect","CompressorSoundEffect":"SoundEffect","CustomSoundEffect":"SoundEffect","AssetSoundEffect":"CustomSoundEffect","ChannelSelectorSoundEffect":"CustomSoundEffect","DistortionSoundEffect":"SoundEffect","EchoSoundEffect":"SoundEffect","EqualizerSoundEffect":"SoundEffect","FlangeSoundEffect":"SoundEffect","PitchShiftSoundEffect":"SoundEffect","ReverbSoundEffect":"SoundEffect","TremoloSoundEffect":"SoundEffect","SoundGroup":"Instance","SoundService":"Instance","Sparkles":"Instance","SpawnerService":"Instance","StackFrame":"Instance","StandalonePluginScripts":"Instance","StarterGear":"Instance","StarterPack":"Instance","StarterPlayer":"Instance","StarterPlayerScripts":"Instance","StarterCharacterScripts":"StarterPlayerScripts","Stats":"Instance","StatsItem":"Instance","RunningAverageItemDouble":"StatsItem","RunningAverageItemInt":"StatsItem","RunningAverageTimeIntervalItem":"StatsItem","TotalCountTimeIntervalItem":"StatsItem","StopWatchReporter":"Instance","Studio":"Instance","StudioAssetService":"Instance","StudioCallout":"Instance","StudioData":"Instance","StudioDeviceEmulatorService":"Instance","StudioObjectBase":"Instance","StudioWidget":"StudioObjectBase","StudioPublishService":"Instance","StudioScriptDebugEventListener":"Instance","StudioSdkService":"Instance","StudioService":"Instance","StudioTheme":"Instance","StyleBase":"Instance","StyleRule":"StyleBase","StyleSheet":"StyleBase","StyleDerive":"Instance","StyleLink":"Instance","StylingService":"Instance","SurfaceAppearance":"Instance","TaskScheduler":"Instance","Team":"Instance","TeamCreateData":"Instance","TeamCreatePublishService":"Instance","TeamCreateService":"Instance","Teams":"Instance","TeleportAsyncResult":"Instance","TeleportOptions":"Instance","TeleportService":"Instance","TemporaryCageMeshProvider":"Instance","TemporaryScriptService":"Instance","TerrainDetail":"Instance","TerrainRegion":"Instance","TestService":"Instance","TextBoxService":"Instance","TextChannel":"Instance","TextChatCommand":"Instance","TextChatConfigurations":"Instance","BubbleChatConfiguration":"TextChatConfigurations","ChatInputBarConfiguration":"TextChatConfigurations","ChatWindowConfiguration":"TextChatConfigurations","TextChatMessage":"Instance","TextChatMessageProperties":"Instance","BubbleChatMessageProperties":"TextChatMessageProperties","TextChatService":"Instance","TextFilterResult":"Instance","TextFilterTranslatedResult":"Instance","TextService":"Instance","TextSource":"Instance","ThirdPartyUserService":"Instance","ThreadState":"Instance","TimerService":"Instance","ToastNotificationService":"Instance","TouchInputService":"Instance","TouchTransmitter":"Instance","TracerService":"Instance","TrackerLodController":"Instance","TrackerStreamAnimation":"Instance","Trail":"Instance","Translator":"Instance","TutorialService":"Instance","TweenBase":"Instance","Tween":"TweenBase","TweenService":"Instance","UGCAvatarService":"Instance","UGCValidationService":"Instance","UIBase":"Instance","UIComponent":"UIBase","UIConstraint":"UIComponent","UIAspectRatioConstraint":"UIConstraint","UISizeConstraint":"UIConstraint","UITextSizeConstraint":"UIConstraint","UICorner":"UIComponent","UIGradient":"UIComponent","UILayout":"UIComponent","UIGridStyleLayout":"UILayout","UIGridLayout":"UIGridStyleLayout","UIListLayout":"UIGridStyleLayout","UIPageLayout":"UIGridStyleLayout","UITableLayout":"UIGridStyleLayout","UIPadding":"UIComponent","UIScale":"UIComponent","UIStroke":"UIComponent","UnvalidatedAssetService":"Instance","UserGameSettings":"Instance","UserInputService":"Instance","UserService":"Instance","VRService":"Instance","VRStatusService":"Instance","ValueBase":"Instance","BinaryStringValue":"ValueBase","BoolValue":"ValueBase","BrickColorValue":"ValueBase","CFrameValue":"ValueBase","Color3Value":"ValueBase","DoubleConstrainedValue":"ValueBase","IntConstrainedValue":"ValueBase","IntValue":"ValueBase","NumberValue":"ValueBase","ObjectValue":"ValueBase","RayValue":"ValueBase","StringValue":"ValueBase","Vector3Value":"ValueBase","Vector3Curve":"Instance","VersionControlService":"Instance","VideoCaptureService":"Instance","VideoService":"Instance","VirtualInputManager":"Instance","VirtualUser":"Instance","VisibilityCheckDispatcher":"Instance","Visit":"Instance","VoiceChatService":"Instance","WeldConstraint":"Instance","Wire":"Instance","Object":"<<<ROOT>>>","BaseRemoteEvent":"Instance","ImportSession":"Instance"},"properties":{"Instance.Parent":"Instance","Accoutrement.AttachmentForward":"Vector3","Accoutrement.AttachmentPoint":"CFrame","Accoutrement.AttachmentPos":"Vector3","Accoutrement.AttachmentRight":"Vector3","Accoutrement.AttachmentUp":"Vector3","AnimationStreamTrack.Animation":"TrackerStreamAnimation","AnimationTrack.Animation":"Animation","Animator.RootMotion":"CFrame","Atmosphere.Color":"Color3","Atmosphere.Decay":"Color3","Attachment.Axis":"Vector3","Attachment.CFrame":"CFrame","Attachment.Orientation":"Vector3","Attachment.Position":"Vector3","Attachment.Rotation":"Vector3","Attachment.SecondaryAxis":"Vector3","Attachment.WorldAxis":"Vector3","Attachment.WorldCFrame":"CFrame","Attachment.WorldOrientation":"Vector3","Attachment.WorldPosition":"Vector3","Attachment.WorldRotation":"Vector3","Attachment.WorldSecondaryAxis":"Vector3","Bone.Transform":"CFrame","Bone.TransformedCFrame":"CFrame","Bone.TransformedWorldCFrame":"CFrame","AudioDeviceInput.Player":"Player","AudioDeviceOutput.Player":"Player","AudioEmitter.DistanceAttenuationBounds":"NumberRange","AudioEmitter.PositionInstance":"Instance","AudioEqualizer.MidRange":"NumberRange","AudioListener.PositionInstance":"Instance","AudioPlayer.LoopRegion":"NumberRange","AudioPlayer.PlaybackRegion":"NumberRange","MeshImportData.Dimensions":"Vector3","RootImportData.FileDimensions":"Vector3","CoreGui.SelectionImageObject":"GuiObject","PlayerGui.SelectionImageObject":"GuiObject","StarterGui.StudioDefaultStyleSheet":"StyleSheet","StarterGui.StudioInsertWidgetLayerCollectorAutoLinkStyleSheet":"StyleSheet","BaseWrap.CageOrigin":"CFrame","BaseWrap.CageOriginWorld":"CFrame","BaseWrap.ImportOrigin":"CFrame","BaseWrap.ImportOriginWorld":"CFrame","WrapLayer.BindOffset":"CFrame","WrapLayer.Color":"Color3","WrapLayer.MaxSize":"Vector3","WrapLayer.Offset":"Vector3","WrapLayer.ReferenceOrigin":"CFrame","WrapLayer.ReferenceOriginWorld":"CFrame","WrapTarget.Color":"Color3","Beam.Attachment0":"Attachment","Beam.Attachment1":"Attachment","Beam.Color":"ColorSequence","Beam.Transparency":"NumberSequence","BodyAngularVelocity.AngularVelocity":"Vector3","BodyAngularVelocity.MaxTorque":"Vector3","BodyAngularVelocity.angularvelocity":"Vector3","BodyAngularVelocity.maxTorque":"Vector3","BodyForce.Force":"Vector3","BodyForce.force":"Vector3","BodyGyro.CFrame":"CFrame","BodyGyro.MaxTorque":"Vector3","BodyGyro.cframe":"CFrame","BodyGyro.maxTorque":"Vector3","BodyPosition.MaxForce":"Vector3","BodyPosition.Position":"Vector3","BodyPosition.maxForce":"Vector3","BodyPosition.position":"Vector3","BodyThrust.Force":"Vector3","BodyThrust.Location":"Vector3","BodyThrust.force":"Vector3","BodyThrust.location":"Vector3","BodyVelocity.MaxForce":"Vector3","BodyVelocity.Velocity":"Vector3","BodyVelocity.maxForce":"Vector3","BodyVelocity.velocity":"Vector3","RocketPropulsion.MaxTorque":"Vector3","RocketPropulsion.Target":"BasePart","RocketPropulsion.TargetOffset":"Vector3","BodyColors.HeadColor":"BrickColor","BodyColors.HeadColor3":"Color3","BodyColors.LeftArmColor":"BrickColor","BodyColors.LeftArmColor3":"Color3","BodyColors.LeftLegColor":"BrickColor","BodyColors.LeftLegColor3":"Color3","BodyColors.RightArmColor":"BrickColor","BodyColors.RightArmColor3":"Color3","BodyColors.RightLegColor":"BrickColor","BodyColors.RightLegColor3":"Color3","BodyColors.TorsoColor":"BrickColor","BodyColors.TorsoColor3":"Color3","Clothing.Color3":"Color3","ShirtGraphic.Color3":"Color3","Skin.SkinColor":"BrickColor","DragDetector.Axis":"Vector3","DragDetector.DragFrame":"CFrame","DragDetector.MaxDragTranslation":"Vector3","DragDetector.MinDragTranslation":"Vector3","DragDetector.Orientation":"Vector3","DragDetector.ReferenceInstance":"Instance","DragDetector.SecondaryAxis":"Vector3","DragDetector.WorldAxis":"Vector3","DragDetector.WorldSecondaryAxis":"Vector3","Clouds.Color":"Color3","Collaborator.CFrame":"CFrame","Collaborator.CollaboratorColor3":"Color3","Constraint.Attachment0":"Attachment","Constraint.Attachment1":"Attachment","Constraint.Color":"BrickColor","AlignOrientation.CFrame":"CFrame","AlignOrientation.LookAtPosition":"Vector3","AlignOrientation.PrimaryAxis":"Vector3","AlignOrientation.SecondaryAxis":"Vector3","AlignPosition.MaxAxesForce":"Vector3","AlignPosition.Position":"Vector3","AngularVelocity.AngularVelocity":"Vector3","LinearVelocity.LineDirection":"Vector3","LinearVelocity.MaxAxesForce":"Vector3","LinearVelocity.MaxPlanarAxesForce":"Vector2","LinearVelocity.PlaneVelocity":"Vector2","LinearVelocity.PrimaryTangentAxis":"Vector3","LinearVelocity.SecondaryTangentAxis":"Vector3","LinearVelocity.VectorVelocity":"Vector3","CylindricalConstraint.WorldRotationAxis":"Vector3","Torque.Torque":"Vector3","VectorForce.Force":"Vector3","AirController.LinearImpulse":"Vector3","ControllerManager.ActiveController":"ControllerBase","ControllerManager.ClimbSensor":"ControllerSensor","ControllerManager.FacingDirection":"Vector3","ControllerManager.GroundSensor":"ControllerSensor","ControllerManager.MovingDirection":"Vector3","ControllerManager.RootPart":"BasePart","ControllerManager.UpDirection":"Vector3","CustomEventReceiver.Source":"Instance","DataModelMesh.Offset":"Vector3","DataModelMesh.Scale":"Vector3","DataModelMesh.VertexColor":"Vector3","Dialog.TriggerOffset":"Vector3","DraggerService.GeometrySnapColor":"Color3","Explosion.Position":"Vector3","Decal.Color3":"Color3","Decal.EmissiveTint":"Color3","Decal.UVOffset":"Vector2","Decal.UVScale":"Vector2","Fire.Color":"Color3","Fire.SecondaryColor":"Color3","Folder.IconTint":"Color3","GetTextBoundsParams.Font":"Font","GuiBase2d.AbsolutePosition":"Vector2","GuiBase2d.AbsoluteSize":"Vector2","GuiBase2d.ClippedRect":"Rect","GuiBase2d.RawRect2D":"Rect","GuiBase2d.RootLocalizationTable":"LocalizationTable","GuiObject.AnchorPoint":"Vector2","GuiObject.BackgroundColor":"BrickColor","GuiObject.BackgroundColor3":"Color3","GuiObject.BorderColor":"BrickColor","GuiObject.BorderColor3":"Color3","GuiObject.NextSelectionDown":"GuiObject","GuiObject.NextSelectionLeft":"GuiObject","GuiObject.NextSelectionRight":"GuiObject","GuiObject.NextSelectionUp":"GuiObject","GuiObject.Position":"UDim2","GuiObject.SelectionImageObject":"GuiObject","GuiObject.SelectionRect2D":"Rect","GuiObject.Size":"UDim2","CanvasGroup.GroupColor3":"Color3","ImageButton.ContentImageSize":"Vector2","ImageButton.ImageColor3":"Color3","ImageButton.ImageRectOffset":"Vector2","ImageButton.ImageRectSize":"Vector2","ImageButton.SliceCenter":"Rect","ImageButton.TileSize":"UDim2","TextButton.FontFace":"Font","TextButton.TextBounds":"Vector2","TextButton.TextColor":"BrickColor","TextButton.TextColor3":"Color3","TextButton.TextStrokeColor3":"Color3","ImageLabel.ContentImageSize":"Vector2","ImageLabel.ImageColor3":"Color3","ImageLabel.ImageRectOffset":"Vector2","ImageLabel.ImageRectSize":"Vector2","ImageLabel.SliceCenter":"Rect","ImageLabel.TileSize":"UDim2","TextLabel.FontFace":"Font","TextLabel.TextBounds":"Vector2","TextLabel.TextColor":"BrickColor","TextLabel.TextColor3":"Color3","TextLabel.TextStrokeColor3":"Color3","ScrollingFrame.AbsoluteCanvasSize":"Vector2","ScrollingFrame.AbsoluteWindowSize":"Vector2","ScrollingFrame.CanvasPosition":"Vector2","ScrollingFrame.CanvasSize":"UDim2","ScrollingFrame.HorizontalBarRect":"Rect","ScrollingFrame.MaxCanvasPosition":"Vector2","ScrollingFrame.ScrollBarImageColor3":"Color3","ScrollingFrame.ScrollVelocity":"Vector2","ScrollingFrame.VerticalBarRect":"Rect","TextBox.FontFace":"Font","TextBox.PlaceholderColor3":"Color3","TextBox.TextBounds":"Vector2","TextBox.TextColor":"BrickColor","TextBox.TextColor3":"Color3","TextBox.TextStrokeColor3":"Color3","VideoFrame.Resolution":"Vector2","ViewportFrame.Ambient":"Color3","ViewportFrame.CurrentCamera":"Camera","ViewportFrame.ImageColor3":"Color3","ViewportFrame.LightColor":"Color3","ViewportFrame.LightDirection":"Vector3","BillboardGui.Adornee":"Instance","BillboardGui.ExtentsOffset":"Vector3","BillboardGui.ExtentsOffsetWorldSpace":"Vector3","BillboardGui.PlayerToHideFrom":"Instance","BillboardGui.Size":"UDim2","BillboardGui.SizeOffset":"Vector2","BillboardGui.StudsOffset":"Vector3","BillboardGui.StudsOffsetWorldSpace":"Vector3","PluginGui.Plugin":"Plugin","SurfaceGuiBase.Adornee":"Instance","SurfaceGui.CanvasSize":"Vector2","GuiBase3d.Color":"BrickColor","GuiBase3d.Color3":"Color3","FloorWire.From":"BasePart","FloorWire.TextureSize":"Vector2","FloorWire.To":"BasePart","InstanceAdornment.Adornee":"Instance","SelectionBox.SurfaceColor":"BrickColor","SelectionBox.SurfaceColor3":"Color3","PVAdornment.Adornee":"PVInstance","HandleAdornment.CFrame":"CFrame","HandleAdornment.GizmoReference":"Instance","HandleAdornment.SizeRelativeOffset":"Vector3","BoxHandleAdornment.Size":"Vector3","ImageHandleAdornment.Size":"Vector2","WireframeHandleAdornment.Scale":"Vector3","SelectionSphere.SurfaceColor":"BrickColor","SelectionSphere.SurfaceColor3":"Color3","PartAdornment.Adornee":"BasePart","ArcHandles.Axes":"Axes","Handles.Faces":"Faces","SelectionLasso.Humanoid":"Humanoid","SelectionPartLasso.Part":"BasePart","SelectionPointLasso.Point":"Vector3","GuiService.CoreEffectFolder":"Folder","GuiService.CoreGuiFolder":"Folder","GuiService.SelectedCoreObject":"GuiObject","GuiService.SelectedObject":"GuiObject","GuiService.TopbarInset":"Rect","GuiService.ViewportSizeInMM":"Vector2","Highlight.Adornee":"Instance","Highlight.FillColor":"Color3","Highlight.OutlineColor":"Color3","Humanoid.CameraOffset":"Vector3","Humanoid.LeftLeg":"BasePart","Humanoid.MoveDirection":"Vector3","Humanoid.RightLeg":"BasePart","Humanoid.RootPart":"BasePart","Humanoid.SeatPart":"BasePart","Humanoid.TargetPoint":"Vector3","Humanoid.Torso":"BasePart","Humanoid.WalkToPart":"BasePart","Humanoid.WalkToPoint":"Vector3","HumanoidDescription.HeadColor":"Color3","HumanoidDescription.LeftArmColor":"Color3","HumanoidDescription.LeftLegColor":"Color3","HumanoidDescription.RightArmColor":"Color3","HumanoidDescription.RightLegColor":"Color3","HumanoidDescription.TorsoColor":"Color3","IKControl.ChainRoot":"Instance","IKControl.EndEffector":"Instance","IKControl.EndEffectorOffset":"CFrame","IKControl.Offset":"CFrame","IKControl.Pole":"Instance","IKControl.Target":"Instance","InputObject.Delta":"Vector3","InputObject.Position":"Vector3","JointInstance.C0":"CFrame","JointInstance.C1":"CFrame","JointInstance.Part0":"BasePart","JointInstance.Part1":"BasePart","JointInstance.part1":"BasePart","Glue.F0":"Vector3","Glue.F1":"Vector3","Glue.F2":"Vector3","Glue.F3":"Vector3","Motor6D.Transform":"CFrame","VelocityMotor.Hole":"Hole","Light.Color":"Color3","Lighting.Ambient":"Color3","Lighting.ColorShift_Bottom":"Color3","Lighting.ColorShift_Top":"Color3","Lighting.FogColor":"Color3","Lighting.OutdoorAmbient":"Color3","Lighting.ShadowColor":"Color3","LocalizationTable.Root":"Instance","MaterialVariant.CustomPhysicalProperties":"PhysicalProperties","MaterialVariant.EmissiveTint":"Color3","Mouse.Hit":"CFrame","Mouse.Origin":"CFrame","Mouse.Target":"BasePart","Mouse.TargetFilter":"Instance","Mouse.UnitRay":"Ray","Mouse.hit":"CFrame","Mouse.target":"BasePart","MultipleDocumentInterfaceInstance.FocusedDataModelSession":"DataModelSession","NoCollisionConstraint.Part0":"BasePart","NoCollisionConstraint.Part1":"BasePart","PVInstance.Origin":"CFrame","PVInstance.Pivot Offset":"CFrame","BasePart.AssemblyAngularVelocity":"Vector3","BasePart.AssemblyCenterOfMass":"Vector3","BasePart.AssemblyLinearVelocity":"Vector3","BasePart.AssemblyRootPart":"BasePart","BasePart.BrickColor":"BrickColor","BasePart.CFrame":"CFrame","BasePart.CenterOfMass":"Vector3","BasePart.Color":"Color3","BasePart.CurrentPhysicalProperties":"PhysicalProperties","BasePart.CustomPhysicalProperties":"PhysicalProperties","BasePart.ExtentsCFrame":"CFrame","BasePart.ExtentsSize":"Vector3","BasePart.Orientation":"Vector3","BasePart.PivotOffset":"CFrame","BasePart.Position":"Vector3","BasePart.ResizeableFaces":"Faces","BasePart.RotVelocity":"Vector3","BasePart.Rotation":"Vector3","BasePart.Size":"Vector3","BasePart.Velocity":"Vector3","BasePart.brickColor":"BrickColor","FlagStand.TeamColor":"BrickColor","Seat.Occupant":"Humanoid","SkateboardPlatform.Controller":"SkateboardController","SkateboardPlatform.ControllingHumanoid":"Humanoid","SpawnLocation.TeamColor":"BrickColor","Terrain.MaxExtents":"Region3int16","Terrain.WaterColor":"Color3","TriangleMeshPart.MeshSize":"Vector3","TriangleMeshPart.UnscaledCofm":"Vector3","TriangleMeshPart.UnscaledVolInertiaDiags":"Vector3","TriangleMeshPart.UnscaledVolInertiaOffDiags":"Vector3","MeshPart.JointOffset":"Vector3","VehicleSeat.Occupant":"Humanoid","Camera.CFrame":"CFrame","Camera.CameraSubject":"Instance","Camera.CoordinateFrame":"CFrame","Camera.Focus":"CFrame","Camera.ViewportSize":"Vector2","Camera.focus":"CFrame","Model.PrimaryPart":"BasePart","Model.WorldPivot":"CFrame","Tool.Grip":"CFrame","Tool.GripForward":"Vector3","Tool.GripPos":"Vector3","Tool.GripRight":"Vector3","Tool.GripUp":"Vector3","Flag.TeamColor":"BrickColor","WorldRoot.GravityDirection":"Vector3","WorldRoot.WindDirection":"Vector3","Workspace.CurrentCamera":"Camera","Workspace.GlobalWind":"Vector3","Workspace.InsertPoint":"Vector3","Workspace.Terrain":"Terrain","ParticleEmitter.Acceleration":"Vector3","ParticleEmitter.AlphaErosion":"NumberSequence","ParticleEmitter.BaseWarpStrength":"NumberSequence","ParticleEmitter.Color":"ColorSequence","ParticleEmitter.DetailRotSpeed":"NumberRange","ParticleEmitter.DetailRotation":"NumberRange","ParticleEmitter.DetailScrollSpeedX":"NumberSequence","ParticleEmitter.DetailScrollSpeedY":"NumberSequence","ParticleEmitter.DetailSize":"NumberSequence","ParticleEmitter.DetailSquash":"NumberSequence","ParticleEmitter.DetailWarpStrength":"NumberSequence","ParticleEmitter.FlipbookFramerate":"NumberRange","ParticleEmitter.Lifetime":"NumberRange","ParticleEmitter.RotSpeed":"NumberRange","ParticleEmitter.Rotation":"NumberRange","ParticleEmitter.Size":"NumberSequence","ParticleEmitter.Speed":"NumberRange","ParticleEmitter.SpreadAngle":"Vector2","ParticleEmitter.Squash":"NumberSequence","ParticleEmitter.Transparency":"NumberSequence","ParticleEmitter.WarpRotSpeed":"NumberRange","ParticleEmitter.WarpRotation":"NumberRange","ParticleEmitter.WarpScrollSpeedX":"NumberSequence","ParticleEmitter.WarpScrollSpeedY":"NumberSequence","ParticleEmitter.WarpSize":"NumberSequence","ParticleEmitter.WarpSquash":"NumberSequence","PathfindingLink.Attachment0":"Attachment","PathfindingLink.Attachment1":"Attachment","PausedStateBreakpoint.Breakpoint":"Breakpoint","Player.Character":"Model","Player.ReplicationFocus":"Instance","Player.RespawnLocation":"SpawnLocation","Player.Team":"Team","Player.TeamColor":"BrickColor","Players.LocalPlayer":"Player","Players.localPlayer":"Player","Plugin.MultipleDocumentInterfaceInstance":"MultipleDocumentInterfaceInstance","PluginDragEvent.Position":"Vector2","Pose.CFrame":"CFrame","ColorCorrectionEffect.TintColor":"Color3","ProximityPrompt.RootLocalizationTable":"LocalizationTable","ProximityPrompt.UIOffset":"Vector2","RenderingTest.CFrame":"CFrame","RenderingTest.Orientation":"Vector3","RenderingTest.Position":"Vector3","ScreenshotHud.CameraButtonPosition":"UDim2","ScreenshotHud.CloseButtonPosition":"UDim2","ScriptDebugger.Script":"Instance","Selection.ActiveInstance":"Instance","ControllerPartSensor.HitFrame":"CFrame","ControllerPartSensor.HitNormal":"Vector3","ControllerPartSensor.SensedPart":"BasePart","DataModel.RunService":"RunService","DataModel.lighting":"Instance","DataModel.Workspace":"Workspace","DataModel.workspace":"Workspace","Sky.SkyboxOrientation":"Vector3","Smoke.Color":"Color3","Sound.LoopRegion":"NumberRange","Sound.PlaybackRegion":"NumberRange","Sound.SoundGroup":"SoundGroup","CompressorSoundEffect.SideChain":"Instance","SoundService.ListenerCFrame":"CFrame","SoundService.ListenerObject":"Instance","Sparkles.Color":"Color3","Sparkles.SparkleColor":"Color3","StackFrame.Globals":"DebuggerVariable","StackFrame.Locals":"DebuggerVariable","StackFrame.Upvalues":"DebuggerVariable","StarterPlayer.PlaceAvatarRules":"Instance","Studio.Active Color":"Color3","Studio.Active Hover Over Color":"Color3","Studio.Background Color":"Color3","Studio.Bool Color":"Color3","Studio.Bracket Color":"Color3","Studio.Built-in Function Color":"Color3","Studio.Comment Color":"Color3","Studio.Current Line Highlight Color":"Color3","Studio.Debugger Current Line Color":"Color3","Studio.Debugger Error Line Color":"Color3","Studio.Doc View Code Background Color":"Color3","Studio.DraggerActiveColor":"Color3","Studio.DraggerPassiveColor":"Color3","Studio.Error Color":"Color3","Studio.Find Selection Background Color":"Color3","Studio.Function Name Color":"Color3","Studio.HintColor":"Color3","Studio.Hover Over Color":"Color3","Studio.IndentationRulerColor":"Color3","Studio.InformationColor":"Color3","Studio.Keyword Color":"Color3","Studio.Luau Keyword Color":"Color3","Studio.Matching Word Background Color":"Color3","Studio.Menu Item Background Color":"Color3","Studio.Method Color":"Color3","Studio.Number Color":"Color3","Studio.Operator Color":"Color3","Studio.Pivot Snap To Geometry Color":"Color3","Studio.Primary Text Color":"Color3","Studio.Property Color":"Color3","Studio.ReviewableChangeAddedTextColor":"Color3","Studio.ReviewableChangeRemovedTextColor":"Color3","Studio.Ruler Color":"Color3","Studio.ScriptEditorMenuBorderColor":"Color3","Studio.Script Editor Scrollbar Background Color":"Color3","Studio.Script Editor Scrollbar Handle Color":"Color3","Studio.Secondary Text Color":"Color3","Studio.Select Color":"Color3","Studio.Select/Hover Color":"Color3","Studio.Selected Menu Item Background Color":"Color3","Studio.Selected Text Color":"Color3","Studio.Selection Background Color":"Color3","Studio.Selection Color":"Color3","Studio.String Color":"Color3","Studio.\"TODO\" Color":"Color3","Studio.Text Color":"Color3","Studio.Theme":"StudioTheme","Studio.TypeColor":"Color3","Studio.VAxisColor":"Color3","Studio.Warning Color":"Color3","Studio.Whitespace Color":"Color3","Studio.XAxisColor":"Color3","Studio.YAxisColor":"Color3","Studio.ZAxisColor":"Color3","Studio.\"function\" Color":"Color3","Studio.\"local\" Color":"Color3","Studio.\"nil\" Color":"Color3","Studio.\"self\" Color":"Color3","StudioCallout.AnchorPoint":"Vector2","StudioService.ActiveScript":"Instance","StudioService.HoverInstance":"Instance","StyleDerive.StyleSheet":"StyleSheet","StyleLink.StyleSheet":"StyleSheet","SurfaceAppearance.Color":"Color3","SurfaceAppearance.EmissiveTint":"Color3","Team.TeamColor":"BrickColor","TerrainDetail.EmissiveTint":"Color3","TerrainRegion.SizeInCells":"Vector3","TextChannel.DirectChatRequester":"Player","BubbleChatConfiguration.BackgroundColor3":"Color3","BubbleChatConfiguration.FontFace":"Font","BubbleChatConfiguration.LocalPlayerStudsOffset":"Vector3","BubbleChatConfiguration.TextColor3":"Color3","ChatInputBarConfiguration.AbsolutePosition":"Vector2","ChatInputBarConfiguration.AbsolutePositionWrite":"Vector2","ChatInputBarConfiguration.AbsoluteSize":"Vector2","ChatInputBarConfiguration.AbsoluteSizeWrite":"Vector2","ChatInputBarConfiguration.BackgroundColor3":"Color3","ChatInputBarConfiguration.FontFace":"Font","ChatInputBarConfiguration.PlaceholderColor3":"Color3","ChatInputBarConfiguration.TargetTextChannel":"TextChannel","ChatInputBarConfiguration.TextBox":"TextBox","ChatInputBarConfiguration.TextColor3":"Color3","ChatInputBarConfiguration.TextStrokeColor3":"Color3","ChatWindowConfiguration.AbsolutePosition":"Vector2","ChatWindowConfiguration.AbsolutePositionWrite":"Vector2","ChatWindowConfiguration.AbsoluteSize":"Vector2","ChatWindowConfiguration.AbsoluteSizeWrite":"Vector2","ChatWindowConfiguration.BackgroundColor3":"Color3","ChatWindowConfiguration.FontFace":"Font","ChatWindowConfiguration.TextColor3":"Color3","ChatWindowConfiguration.TextStrokeColor3":"Color3","TextChatMessage.BubbleChatMessageProperties":"BubbleChatMessageProperties","TextChatMessage.TextChannel":"TextChannel","TextChatMessage.TextSource":"TextSource","TextChatMessage.Timestamp":"DateTime","BubbleChatMessageProperties.BackgroundColor3":"Color3","BubbleChatMessageProperties.FontFace":"Font","BubbleChatMessageProperties.TextColor3":"Color3","TextFilterTranslatedResult.SourceText":"TextFilterResult","Trail.Attachment0":"Attachment","Trail.Attachment1":"Attachment","Trail.Color":"ColorSequence","Trail.Transparency":"NumberSequence","Trail.WidthScale":"NumberSequence","Tween.Instance":"Instance","Tween.TweenInfo":"TweenInfo","UISizeConstraint.MaxSize":"Vector2","UISizeConstraint.MinSize":"Vector2","UICorner.BottomLeftRadius":"UDim","UICorner.BottomRightRadius":"UDim","UICorner.CornerRadius":"UDim","UICorner.TopLeftRadius":"UDim","UICorner.TopRightRadius":"UDim","UIGradient.Color":"ColorSequence","UIGradient.Offset":"Vector2","UIGradient.Transparency":"NumberSequence","UIGridStyleLayout.AbsoluteContentSize":"Vector2","UIGridLayout.AbsoluteCellCount":"Vector2","UIGridLayout.AbsoluteCellSize":"Vector2","UIGridLayout.CellPadding":"UDim2","UIGridLayout.CellSize":"UDim2","UIListLayout.Padding":"UDim","UIPageLayout.CurrentPage":"GuiObject","UIPageLayout.Padding":"UDim","UITableLayout.Padding":"UDim2","UIPadding.PaddingBottom":"UDim","UIPadding.PaddingLeft":"UDim","UIPadding.PaddingRight":"UDim","UIPadding.PaddingTop":"UDim","UIStroke.BorderOffset":"UDim","UIStroke.Color":"Color3","UserGameSettings.MouseSensitivityFirstPerson":"Vector2","UserGameSettings.MouseSensitivityThirdPerson":"Vector2","UserGameSettings.StartScreenPosition":"Vector2","UserGameSettings.StartScreenSize":"Vector2","UserInputService.BottomBarSize":"Vector2","UserInputService.NavBarSize":"Vector2","UserInputService.OnScreenKeyboardPosition":"Vector2","UserInputService.OnScreenKeyboardSize":"Vector2","UserInputService.RightBarSize":"Vector2","UserInputService.StatusBarSize":"Vector2","UserInputService.UserHeadCFrame":"CFrame","VRService.PointerHitCFrame":"CFrame","BrickColorValue.Value":"BrickColor","CFrameValue.Value":"CFrame","Color3Value.Value":"Color3","ObjectValue.Value":"Instance","RayValue.Value":"Ray","Vector3Value.Value":"Vector3","WeldConstraint.Part0":"BasePart","WeldConstraint.Part1":"BasePart","Wire.SourceInstance":"Instance","Wire.TargetInstance":"Instance"},"returns":{"Instance.Clone":"Instance","Instance.FindFirstAncestor":"Instance","Instance.FindFirstAncestorOfClass":"Instance","Instance.FindFirstAncestorWhichIsA":"Instance","Instance.FindFirstChild":"Instance","Instance.FindFirstChildOfClass":"Instance","Instance.FindFirstChildWhichIsA":"Instance","Instance.FindFirstDescendant":"Instance","Instance.GetActor":"Actor","Instance.GetAttributeChangedSignal":"RBXScriptSignal","Instance.GetStyledPropertyChangedSignal":"RBXScriptSignal","Instance.WaitForChild":"Instance","Instance.clone":"Instance","Instance.findFirstChild":"Instance","AnimationClipProvider.GetAnimatedImageClipsChangedSignal":"RBXScriptSignal","AnimationClipProvider.GetAnimationClip":"AnimationClip","AnimationClipProvider.GetAnimationClipById":"AnimationClip","AnimationClipProvider.GetAnimationClipAsync":"AnimationClip","AnimationClipProvider.GetAnimations":"Instance","AnimationClipProvider.GetAnimationsAsync":"Instance","AnimationClipProvider.ReloadAnimationClipAsync":"AnimationClip","AnimationController.LoadAnimation":"AnimationTrack","AnimationTrack.GetMarkerReachedSignal":"RBXScriptSignal","AnimationTrack.GetTargetInstance":"Instance","Animator.GetTrackByAnimationId":"AnimationTrack","Animator.LoadAnimation":"AnimationTrack","Animator.LoadAnimationCoreScript":"AnimationTrack","Animator.LoadStreamAnimation":"AnimationStreamTrack","Animator.LoadStreamAnimationForSelfieView_deprecated":"AnimationStreamTrack","Animator.LoadStreamAnimationV2":"AnimationStreamTrack","AssetImportService.StartSessionWithPath":"AssetImportSession","AssetImportService.StartSessionWithPathAsync":"AssetImportSession","AssetService.DeserializeInstance":"Instance","AssetService.CreateDecalAsync":"Decal","AssetService.CreateMeshPartAsync":"MeshPart","AssetService.CreateSurfaceAppearanceAsync":"SurfaceAppearance","AssetService.CreateTextureAsync":"Texture","AssetService.GetGamePlacesAsync":"Instance","AssetService.LoadAssetAsync":"Instance","AssetService.SearchAudio":"AudioPages","AssetService.SearchAudioAsync":"AudioPages","Attachment.GetAxis":"Vector3","Attachment.GetSecondaryAxis":"Vector3","AvatarEditorService.CheckApplyDefaultClothing":"HumanoidDescription","AvatarEditorService.CheckApplyDefaultClothingAsync":"HumanoidDescription","AvatarEditorService.ConformToAvatarRules":"HumanoidDescription","AvatarEditorService.ConformToAvatarRulesAsync":"HumanoidDescription","AvatarEditorService.GetBundlesByAssetIdAsync":"CatalogPages","AvatarEditorService.GetInventory":"InventoryPages","AvatarEditorService.GetInventoryAsync":"InventoryPages","AvatarEditorService.GetOutfits":"OutfitPages","AvatarEditorService.GetOutfitsAsync":"OutfitPages","AvatarEditorService.SearchCatalog":"CatalogPages","AvatarEditorService.SearchCatalogAsync":"CatalogPages","AvatarImportService.ImportFBXAnimationFromFilePathUserMayChooseModel":"Instance","AvatarImportService.ImportFBXAnimationUserMayChooseModel":"Instance","AvatarImportService.ImportFbxRigWithoutSceneLoad":"Instance","AvatarImportService.ImportLoadedFBXAnimation":"Instance","AvatarImportService.LoadRigAndDetectType":"Instance","BaseImportData.GetPreview":"Instance","BaseWrap.GetCageOffset":"Vector3","BodyPosition.GetLastForce":"Vector3","BodyPosition.lastForce":"Vector3","BodyVelocity.GetLastForce":"Vector3","BodyVelocity.lastForce":"Vector3","CaptureService.ApplySnapshotEnvironment":"Instance","CaptureService.GetCaptureSizeAsync":"Vector2","DragDetector.AddConstraintFunction":"RBXScriptConnection","DragDetector.GetReferenceFrame":"CFrame","CollectionService.GetInstanceAddedSignal":"RBXScriptSignal","CollectionService.GetInstanceRemovedSignal":"RBXScriptSignal","CollectionService.GetTagAddedSignal":"RBXScriptSignal","CollectionService.GetTagRemovedSignal":"RBXScriptSignal","Constraint.GetDebugAppliedForce":"Vector3","Constraint.GetDebugAppliedTorque":"Vector3","ContentProvider.GetAssetFetchStatusChangedSignal":"RBXScriptSignal","ContextActionService.GetButton":"Instance","DataStoreService.GetDataStore":"DataStore","DataStoreService.GetGlobalDataStore":"DataStore","DataStoreService.GetOrderedDataStore":"OrderedDataStore","DataStoreService.ListDataStoresAsync":"DataStoreListingPages","DebuggerConnection.GetFrameById":"StackFrame","DebuggerConnection.GetThreadById":"ThreadState","DebuggerConnection.GetVariableById":"DebuggerVariable","DebuggerConnectionManager.GetAvailableConnection":"DebuggerConnection","DebuggerConnectionManager.GetConnectionById":"DebuggerConnection","DebuggerManager.AddDebugger":"Instance","DebuggerVariable.GetVariableByIndex":"DebuggerVariable","DebuggerVariable.GetVariableByName":"DebuggerVariable","EulerRotationCurve.GetRotationAtTime":"CFrame","EulerRotationCurve.X":"FloatCurve","EulerRotationCurve.Y":"FloatCurve","EulerRotationCurve.Z":"FloatCurve","FaceAnimatorService.GetTrackerLodController":"TrackerLodController","FaceControls.GetStaticFacialPose":"FaceControls","FacialAnimationStreamingServiceV2.GetStats":"FacialAnimationStreamingServiceStats","FloatCurve.GetKeyAtIndex":"FloatCurveKey","GamepadService.GetGamepadCursorPosition":"Vector2","GeometryService.CreateBasicMeshPart":"MeshPart","GeometryService.BakeToMeshAsync":"MeshPart","GeometryService.SweepPartAsync":"MeshPart","GlobalDataStore.OnUpdate":"RBXScriptConnection","DataStore.ListKeysAsync":"DataStoreKeyPages","DataStore.ListVersionsAsync":"DataStoreVersionPages","OrderedDataStore.GetSortedAsync":"DataStorePages","GroupService.GetAlliesAsync":"StandardPages","GroupService.GetEnemiesAsync":"StandardPages","ScrollingFrame.GetSampledInertialVelocity":"Vector2","ScrollingFrame.GetScrollVelocity":"Vector2","PluginGui.GetRelativeMousePosition":"Vector2","GuiService.GetClosestDialogToPosition":"Instance","GuiService.GetClosestVisibleDialogToPosition":"Dialog","GuiService.GetHardwareSafeViewport":"Vector2","GuiService.GetInsetArea":"Rect","GuiService.GetScreenResolution":"Vector2","HttpService.RequestInternal":"Instance","Humanoid.GetAccessoryHandleScale":"Vector3","Humanoid.GetAppliedDescription":"HumanoidDescription","Humanoid.GetMoveVelocity":"Vector3","Humanoid.GetRelativeVelocityAtFloor":"Vector3","Humanoid.LoadAnimation":"AnimationTrack","Humanoid.loadAnimation":"AnimationTrack","IKControl.GetNodeLocalCFrame":"CFrame","IKControl.GetNodeWorldCFrame":"CFrame","IKControl.GetRawFinalTarget":"CFrame","IKControl.GetSmoothedFinalTarget":"CFrame","AssetImportSession.GetImportTree":"Instance","AssetImportSession.GetPlaceholderInstanceTree":"Instance","AssetImportSession.GetRigVisualization":"Instance","InsertService.LoadLocalAsset":"Instance","InsertService.CreateMeshPartAsync":"MeshPart","InsertService.LoadAsset":"Instance","InsertService.LoadAssetVersion":"Instance","InsertService.LoadAssetWithBytecodeAsync":"Instance","InsertService.loadAsset":"Instance","KeyframeSequenceProvider.GetKeyframeSequence":"Instance","KeyframeSequenceProvider.GetKeyframeSequenceById":"Instance","KeyframeSequenceProvider.GetAnimations":"Instance","KeyframeSequenceProvider.GetAnimationsAsync":"Instance","KeyframeSequenceProvider.GetKeyframeSequenceAsync":"Instance","Lighting.GetMoonDirection":"Vector3","Lighting.GetSunDirection":"Vector3","LocalizationService.GetTranslatorForPlayer":"Instance","LocalizationService.GetTranslatorForLocaleAsync":"Instance","LocalizationService.GetTranslatorForPlayerAsync":"Instance","LocalizationService.PromptUploadCSVToGameTable":"Instance","LocalizationTable.GetTranslator":"Instance","MarketplaceService.BindReceiptHandler":"RBXScriptConnection","MarketplaceService.GetDeveloperProductsAsync":"Instance","MaterialService.GetMaterialOverrideChanged":"RBXScriptSignal","MaterialService.GetMaterialVariant":"MaterialVariant","MemStorageService.Bind":"MemStorageConnection","MemStorageService.BindAndFire":"MemStorageConnection","MemoryStoreService.GetHashMap":"MemoryStoreHashMap","MemoryStoreService.GetQueue":"MemoryStoreQueue","MemoryStoreService.GetSortedMap":"MemoryStoreSortedMap","MessageBusService.Subscribe":"Instance","MessageBusService.SubscribeToProtocolMethodRequest":"Instance","MessageBusService.SubscribeToProtocolMethodResponse":"Instance","MessagingService.SubscribeAsync":"RBXScriptConnection","MetaBreakpointManager.AddBreakpoint":"Instance","MetaBreakpointManager.GetBreakpointById":"MetaBreakpoint","NetworkReplicator.GetPlayer":"Instance","OmniRecommendationsService.MakeRequest":"HttpRequest","OpenCloudService.GetApiV1":"OpenCloudApiV1","PVInstance.GetPivot":"CFrame","BasePart.AngularAccelerationToTorque":"Vector3","BasePart.BindToCollisionSummaries":"RBXScriptConnection","BasePart.GetClosestPointOnSurface":"Vector3","BasePart.GetNetworkOwner":"Instance","BasePart.GetRenderCFrame":"CFrame","BasePart.GetRootPart":"Instance","BasePart.GetVelocityAtPosition":"Vector3","BasePart.TorqueToAngularAcceleration":"Vector3","BasePart.IntersectAsync":"Instance","BasePart.SubtractAsync":"Instance","BasePart.UnionAsync":"Instance","Terrain.CellCenterToWorld":"Vector3","Terrain.CellCornerToWorld":"Vector3","Terrain.CopyRegion":"TerrainRegion","Terrain.GetMaterialColor":"Color3","Terrain.WorldToCell":"Vector3","Terrain.WorldToCellPreferEmpty":"Vector3","Terrain.WorldToCellPreferSolid":"Vector3","Camera.GetRenderCFrame":"CFrame","Camera.ScreenPointToRay":"Ray","Camera.ViewportPointToRay":"Ray","Model.GetExtentsSize":"Vector3","Model.GetModelCFrame":"CFrame","Model.GetModelSize":"Vector3","Model.GetPrimaryPartCFrame":"CFrame","Actor.BindToMessage":"RBXScriptConnection","Actor.BindToMessageParallel":"RBXScriptConnection","PackageService.UpdateAsync":"Instance","PackageUIService.ConvertToPackageAsync":"Instance","PackageUIService.SetPackageVersion":"Instance","PathfindingService.CreatePath":"Path","PathfindingService.ComputeRawPathAsync":"Path","PathfindingService.ComputeSmoothPathAsync":"Path","PathfindingService.FindPathAsync":"Path","Player.GetMouse":"Mouse","Player.GetSeatRequested":"Instance","Player.GetToolRequested":"Instance","Player.LoadInstance":"Instance","Player.loadInstance":"Instance","Players.CreateLocalPlayer":"Player","Players.CreateThumbnailPlayer":"Player","Players.GetPlayerByUserId":"Player","Players.GetPlayerFromCharacter":"Player","Players.playerFromCharacter":"Player","Players.CreateHumanoidModelFromDescription":"Model","Players.CreateHumanoidModelFromDescriptionAsync":"Model","Players.CreateHumanoidModelFromUserId":"Model","Players.CreateHumanoidModelFromUserIdAsync":"Model","Players.GetCharacterAppearanceAsync":"Model","Players.GetFriendsAsync":"FriendPages","Players.GetHumanoidDescriptionFromOutfitId":"HumanoidDescription","Players.GetHumanoidDescriptionFromOutfitIdAsync":"HumanoidDescription","Players.GetHumanoidDescriptionFromUserId":"HumanoidDescription","Players.GetHumanoidDescriptionFromUserIdAsync":"HumanoidDescription","Plugin.CreatePluginAction":"PluginAction","Plugin.CreatePluginMenu":"PluginMenu","Plugin.CreateToolbar":"PluginToolbar","Plugin.GetMouse":"PluginMouse","Plugin.Intersect":"Instance","Plugin.OnInvoke":"Instance","Plugin.OnInvokeSuspendOverride":"Instance","Plugin.OnSetItem":"Instance","Plugin.Union":"Instance","Plugin.CreateDockWidgetPluginGui":"DockWidgetPluginGui","Plugin.CreateDockWidgetPluginGuiAsync":"DockWidgetPluginGui","Plugin.CreateQWidgetPluginGui":"QWidgetPluginGui","Plugin.ImportFbxAnimation":"Instance","Plugin.ImportFbxAnimationAsync":"Instance","Plugin.ImportFbxRig":"Instance","Plugin.ImportFbxRigAsync":"Instance","PluginManager.CreatePlugin":"Instance","PluginManagerInterface.CreatePlugin":"Instance","PluginMenu.AddNewAction":"Instance","PluginMenu.ShowAsync":"Instance","PluginToolbar.CreateButton":"PluginToolbarButton","PluginToolbar.CreatePopupButton":"PluginToolbarButton","RunService.BindToAnimation":"RBXScriptConnection","RunService.BindToAnimationParallel":"RBXScriptConnection","RunService.BindToSimulation":"RBXScriptConnection","RunService.BindToSimulationParallel":"RBXScriptConnection","ScriptDebugger.AddWatch":"Instance","ScriptDebugger.SetBreakpoint":"Instance","ScriptDocument.GetScript":"LuaSourceContainer","ScriptEditorService.FindScriptDocument":"ScriptDocument","ScriptEditorService.GetActiveScriptDocument":"ScriptDocument","ScriptRegistrationService.GetSourceContainerByScriptGuid":"LuaSourceContainer","ScriptService.ResolveModulePath":"Instance","Selection.AddFocusCallback":"RBXScriptConnection","ServiceProvider.FindService":"Instance","ServiceProvider.GetService":"Instance","ServiceProvider.getService":"Instance","ServiceProvider.service":"Instance","SharedTableRegistry.GetSharedTable":"SharedTable","Sound.GetUnderlyingAudioPlayer":"AudioPlayer","StudioAssetService.AutoSetupAvatarAsync":"Instance","StudioAssetService.AutoSetupSerializedAvatarAsync":"Instance","StudioAssetService.RequestAvatarAutosetupAsync":"Instance","StudioAssetService.UploadAndInsertAssetForJobAsync":"Instance","StudioPublishService.RegisterPublishHold":"RBXScriptConnection","StudioSdkService.GetSdk":"Instance","StudioService.PromptImportFile":"Instance","StudioService.PromptImportFileAsync":"Instance","StudioTheme.GetColor":"Color3","TeleportService.GetArrivingTeleportGui":"Instance","TeleportService.TeleportAsync":"Instance","TerrainRegion.ApplyTransformSubregion":"TerrainRegion","TextChannel.DisplaySystemMessage":"TextChatMessage","TextChannel.SendAsync":"TextChatMessage","TextChannel.SendDictatedSpeechAsync":"TextChatMessage","TextChannel.SendInternalAsync":"TextChatMessage","TextChannel.SendPresetAsync":"TextChatMessage","TextChatService.SendDictatedSpeechUniverseChatAsync":"TextChatMessage","TextChatService.SendUniverseChatMessageAsync":"TextChatMessage","TextChatService.SendUniverseChatPresetAsync":"TextChatMessage","TextFilterTranslatedResult.GetTranslationForLocale":"TextFilterResult","TextService.GetTextSize":"Vector2","TextService.FilterAndTranslateStringAsync":"TextFilterTranslatedResult","TextService.FilterStringAsync":"TextFilterResult","TextService.GetTextBoundsAsync":"Vector2","ThreadState.GetFrame":"Instance","TweenService.Create":"Tween","UGCValidationService.GetEditableImageSize":"Vector2","UGCValidationService.GetExpectedTposeRotation":"CFrame","UGCValidationService.GetLayeredClothingPostDeformationSize":"Vector3","UGCValidationService.GetLayeredClothingPostDeformationSizeAsync":"Vector3","UGCValidationService.GetMeshDataBinaryString":"BinaryStringValue","UserInputService.GetDeviceAcceleration":"InputObject","UserInputService.GetDeviceGravity":"InputObject","UserInputService.GetFocusedTextBox":"TextBox","UserInputService.GetMouseDelta":"Vector2","UserInputService.GetMouseLocation":"Vector2","UserInputService.GetUserCFrame":"CFrame","VRService.GetUserCFrame":"CFrame","Vector3Curve.X":"FloatCurve","Vector3Curve.Y":"FloatCurve","Vector3Curve.Z":"FloatCurve"}};
+Object.assign(builtinClassParents, apiMemberTypes.parents);
+
+const executorMemberPropertyTypes = Object.create(null);
+const executorMemberReturnTypes = Object.create(null);
+const executorGlobalFunctions = [
+    ['identifyexecutor', 'identifyexecutor()', 'Returns the executor name and version.', '`name: string, version: string`'],
+    ['getexecutorname', 'getexecutorname()', 'Returns the executor name.', '`string`'],
+    ['getexecutorversion', 'getexecutorversion()', 'Returns the executor version string.', '`string`'],
+    ['getgenv', 'getgenv()', 'Returns the shared executor environment table, where values written by one script can be read by another.', '`table`'],
+    ['getrenv', 'getrenv()', 'Returns the protected game environment table.', '`table`'],
+    ['request', 'request(options)', 'Performs an HTTP request and yields until a response arrives. `options` accepts `Url`/`url`, optional `Method`/`method` (default `"GET"`), `Body`/`body`, `Headers`/`headers`, and `Cookies`/`cookies`. A `Fingerprint` header containing the executor HWID is added when missing. Requests to vulnerable Roblox API endpoints are blocked.', '`{ Success: boolean, Body: string, StatusCode: number, StatusMessage: string, Headers: table }`'],
+    ['httprequest', 'httprequest(options)', 'Alias of `request(options)`. Performs an HTTP request and returns the response table.', '`{ Success: boolean, Body: string, StatusCode: number, StatusMessage: string, Headers: table }`'],
+    ['http_request', 'http_request(options)', 'Alias of `request(options)`. Performs an HTTP request and returns the response table.', '`{ Success: boolean, Body: string, StatusCode: number, StatusMessage: string, Headers: table }`'],
+    ['isrbxactive', 'isrbxactive()', 'Returns `true` while the Roblox window is focused.', '`boolean`'],
+    ['isgameactive', 'isgameactive()', 'Alias of `isrbxactive()`. Returns `true` while the Roblox window is focused.', '`boolean`'],
+    ['iswindowactive', 'iswindowactive()', 'Alias of `isrbxactive()`. Returns `true` while the Roblox window is focused.', '`boolean`'],
+    ['gethwid', 'gethwid()', 'Returns the cached executor hardware identifier.', '`string`'],
+    ['HttpGet', 'HttpGet(url, nocache)', 'Downloads the text at `url` and caches the result. Pass `nocache = true` to bypass the cache. Also available as `game:HttpGet`.', '`string`'],
+    ['HttpGetAsync', 'HttpGetAsync(url, nocache)', 'Alias of `HttpGet(url, nocache)`. Downloads the text at `url`. Also available as `game:HttpGetAsync`.', '`string`'],
+    ['httpget', 'httpget(url, nocache)', 'Alias of `HttpGet(url, nocache)`. Downloads the text at `url`. Also available as `game:httpget`.', '`string`'],
+    ['http_get', 'http_get(url, nocache)', 'Alias of `HttpGet(url, nocache)`. Downloads the text at `url`. Also available as `game:http_get`.', '`string`'],
+    ['setclipboard', 'setclipboard(text)', 'Replaces the clipboard contents with `text`.'],
+    ['toclipboard', 'toclipboard(text)', 'Alias of `setclipboard(text)`. Replaces the clipboard contents with `text`.'],
+    ['getclipboard', 'getclipboard()', 'Returns the current clipboard text.', '`string`'],
+    ['getscriptbytecode', 'getscriptbytecode(target)', 'Returns the raw compiled bytecode for a script instance, or `nil` when it is unavailable.', '`string?`'],
+    ['dumpstring', 'dumpstring(target)', 'Alias of `getscriptbytecode(target)`. Returns raw compiled bytecode or `nil`.', '`string?`'],
+    ['getscripthash', 'getscripthash(target)', 'Returns the SHA-384 hex digest of the script bytecode, or `nil` when bytecode is unavailable.', '`string?`'],
+    ['decompile', 'decompile(script)', 'Requests a decompilation of the script bytecode from `api.lua.expert` and returns the source, or `nil` on failure.', '`string?`'],
+    ['messagebox', 'messagebox(text, caption, kind)', 'Shows a native message box and yields until the user responds. `kind` selects the icon: `1` Error, `2` Question, `3` Warning, `4` Information.', '`number`'],
+    ['queue_on_teleport', 'queue_on_teleport(source)', 'Queues `source` to run automatically after the next teleport.'],
+    ['queueonteleport', 'queueonteleport(source)', 'Alias of `queue_on_teleport(source)`. Queues a script to run after the next teleport.'],
+    ['clear_queue_on_teleport', 'clear_queue_on_teleport()', 'Clears all scripts queued for execution after teleport.'],
+    ['clearqueueonteleport', 'clearqueueonteleport()', 'Alias of `clear_queue_on_teleport()`. Clears the teleport queue.'],
+    ['clearteleportqueue', 'clearteleportqueue()', 'Alias of `clear_queue_on_teleport()`. Clears the teleport queue.'],
+    ['clear_teleport_queue', 'clear_teleport_queue()', 'Alias of `clear_queue_on_teleport()`. Clears the teleport queue.'],
+    ['readfile', 'readfile(path)', 'Reads a file from the workspace folder and returns its contents.', '`string`'],
+    ['writefile', 'writefile(path, data)', 'Writes `data` to a file in the workspace folder. Unsafe paths and blocked file extensions are rejected.'],
+    ['appendfile', 'appendfile(path, data)', 'Appends `data` to a file in the workspace folder. Unsafe paths and blocked file extensions are rejected.'],
+    ['isfile', 'isfile(path)', 'Returns `true` if `path` is an existing file.', '`boolean`'],
+    ['isfolder', 'isfolder(path)', 'Returns `true` if `path` is an existing folder.', '`boolean`'],
+    ['makefolder', 'makefolder(path)', 'Creates a folder in the workspace directory.'],
+    ['delfile', 'delfile(path)', 'Deletes a file from the workspace directory.'],
+    ['delfolder', 'delfolder(path)', 'Deletes a folder from the workspace directory.'],
+    ['listfiles', 'listfiles(path, recursive)', 'Returns a table of file and folder paths inside `path`. Pass `recursive = true` to include nested entries.', '`string[]`'],
+    ['getcustomasset', 'getcustomasset(path)', 'Copies a workspace file into the executor asset folder and returns its `rbxasset://betterincognito/` URI.', '`string`'],
+    ['loadfile', 'loadfile(path)', 'Reads and compiles a Lua file without executing it.', '`function?, string?`'],
+    ['dofile', 'dofile(path)', 'Reads, compiles, and executes a Lua file, returning the chunk results.'],
+    ['renamefile', 'renamefile(oldpath, newpath)', 'Renames a file in the workspace directory.'],
+    ['movefile', 'movefile(oldpath, newpath)', 'Moves or replaces a file in the workspace directory.'],
+    ['loadstring', 'loadstring(source, chunkname)', 'Compiles `source` into a callable chunk using the executor loader.', '`function?, string?`'],
+    ['iscclosure', 'iscclosure(fn)', 'Returns `true` if `fn` is a C closure.', '`boolean`'],
+    ['islclosure', 'islclosure(fn)', 'Returns `true` if `fn` is a Lua closure.', '`boolean`'],
+    ['require', 'require(target)', 'Requires a ModuleScript through the executor protected module loader.'],
+    ['getinstances', 'getinstances()', 'Returns a table containing every instance in the game, including unparented instances.', '`Instance[]`'],
+    ['getnilinstances', 'getnilinstances()', 'Returns a table of unparented instances whose `Parent` is `nil`.', '`Instance[]`'],
+    ['getscripts', 'getscripts(includeCore)', 'Returns a table of scripts in the game. Pass `true` to include scripts under `CoreGui` and `CorePackages`.', '`Instance[]`'],
+    ['getmodules', 'getmodules(includeCore)', 'Returns a table of `ModuleScript` instances. Pass `true` to include core modules.', '`Instance[]`'],
+    ['getloadedmodules', 'getloadedmodules(includeCore)', 'Returns a table of `ModuleScript` instances that are currently loaded. Pass `true` to include core modules.', '`Instance[]`'],
+    ['getrunningscripts', 'getrunningscripts(includeCore)', 'Returns a table of scripts that are currently running. Pass `true` to include core scripts.', '`Instance[]`'],
+    ['gethui', 'gethui()', 'Returns the executor hidden GUI parent folder under `CoreGui`.', '`Instance`'],
+    ['get_hidden_gui', 'get_hidden_gui()', 'Alias of `gethui()`. Returns the executor hidden GUI parent folder.', '`Instance`'],
+    ['Stats', 'Stats()', 'Returns the protected `Stats` service proxy.', '`Instance`'],
+    ['stats', 'stats()', 'Returns the protected `Stats` service proxy.', '`Instance`'],
+    ['settings', 'settings()', 'Returns the protected `UserSettings` service proxy.', '`Instance`'],
+    ['UserSettings', 'UserSettings()', 'Returns the protected `UserSettings` service proxy.', '`Instance`'],
+    ['isrenderobj', 'isrenderobj(obj)', 'Returns `true` when `obj` is a live `Drawing` object.', '`boolean`'],
+    ['cleardrawcache', 'cleardrawcache()', 'Removes every active `Drawing` object.'],
+    ['getrenderproperty', 'getrenderproperty(obj, prop)', 'Returns a property value from a `Drawing` object.'],
+    ['setrenderproperty', 'setrenderproperty(obj, prop, value)', 'Sets a property on a `Drawing` object.'],
+    ['base64encode', 'base64encode(data)', 'Encodes `data` as a standard base64 string.', '`string`'],
+    ['base64_encode', 'base64_encode(data)', 'Alias of `base64encode(data)`. Encodes `data` as a standard base64 string.', '`string`'],
+    ['base64decode', 'base64decode(data)', 'Decodes a base64 string back into raw bytes.', '`string`'],
+    ['base64_decode', 'base64_decode(data)', 'Alias of `base64decode(data)`. Decodes a base64 string back into raw bytes.', '`string`'],
+    ['lz4compress', 'lz4compress(data)', 'Compresses `data` with LZ4. Input is limited to 10 MiB.', '`string`'],
+    ['lz4decompress', 'lz4decompress(data, size)', 'Decompresses LZ4 data and validates the result length. `size` is the expected uncompressed size in bytes (maximum 10 MiB).', '`string`'],
+    ['cryptencrypt', 'cryptencrypt(key, vector, mode, padding, data)', 'Legacy AES helper: encrypts base64 `data` and returns base64 ciphertext plus the base64 IV when the mode uses one.', '`string, string?`'],
+    ['cryptdecrypt', 'cryptdecrypt(key, vector, mode, padding, data)', 'Legacy AES helper: decrypts base64 `data` and returns the raw plaintext.', '`string`'],
+    ['rconsolecreate', 'rconsolecreate()', 'Creates the executor console window.'],
+    ['rconsoledestroy', 'rconsoledestroy()', 'Destroys the executor console window.'],
+    ['rconsoleshow', 'rconsoleshow()', 'Shows the executor console window.'],
+    ['rconsolehide', 'rconsolehide()', 'Hides the executor console window.'],
+    ['rconsolehidden', 'rconsolehidden()', 'Returns `true` if the executor console is hidden.', '`boolean`'],
+    ['rconsoleprint', 'rconsoleprint(text)', 'Writes `text` to the executor console.'],
+    ['rconsoleinfo', 'rconsoleinfo(text)', 'Writes `text` to the executor console as an info message.'],
+    ['rconsolewarn', 'rconsolewarn(text)', 'Writes `text` to the executor console as a warning.'],
+    ['rconsoleerr', 'rconsoleerr(text)', 'Writes `text` to the executor console as an error.'],
+    ['rconsolesettitle', 'rconsolesettitle(title)', 'Sets the executor console window title.'],
+    ['rconsolename', 'rconsolename(title)', 'Alias of `rconsolesettitle(title)`. Sets the console window title.'],
+    ['rconsoleclear', 'rconsoleclear()', 'Clears the executor console output.'],
+    ['rconsoleinput', 'rconsoleinput()', 'Waits for and returns a line of input from the executor console, yielding until input is submitted.', '`string`'],
+    ['consoleinput', 'consoleinput()', 'Alias of `rconsoleinput()`. Waits for and returns console input.', '`string`'],
+    ['consolecreate', 'consolecreate()', 'Alias of `rconsolecreate()`. Creates the executor console.'],
+    ['consoledestroy', 'consoledestroy()', 'Alias of `rconsoledestroy()`. Destroys the executor console.'],
+    ['consoleshow', 'consoleshow()', 'Alias of `rconsoleshow()`. Shows the executor console.'],
+    ['consolehide', 'consolehide()', 'Alias of `rconsolehide()`. Hides the executor console.'],
+    ['consolehidden', 'consolehidden()', 'Alias of `rconsolehidden()`. Returns `true` if the console is hidden.', '`boolean`'],
+    ['consoleprint', 'consoleprint(text)', 'Alias of `rconsoleprint(text)`. Writes text to the executor console.'],
+    ['consoleinfo', 'consoleinfo(text)', 'Alias of `rconsoleinfo(text)`. Writes an info message to the console.'],
+    ['consolewarn', 'consolewarn(text)', 'Alias of `rconsolewarn(text)`. Writes a warning to the console.'],
+    ['consoleerr', 'consoleerr(text)', 'Alias of `rconsoleerr(text)`. Writes an error to the console.'],
+    ['consolesettitle', 'consolesettitle(title)', 'Alias of `rconsolesettitle(title)`. Sets the console window title.'],
+    ['consoleclear', 'consoleclear()', 'Alias of `rconsoleclear()`. Clears the console output.']
+];
+
+function addGlobalName(name, kind, detail, doc, merge) {
+    if (!name) return;
+    let normalizedKind = kind || 'variable';
+    if (builtinModuleNames.has(name)) normalizedKind = 'module';
+    else if (builtinVariableNames.has(name)) normalizedKind = 'variable';
+    const existing = autocompleteGlobals.get(name);
+    if (!existing) {
+        autocompleteGlobals.set(name, { kind: normalizedKind, detail: detail || name, doc: doc || '' });
+        return;
+    }
+    if (!merge) return;
+    if (kind) existing.kind = normalizedKind;
+    if (detail) existing.detail = detail;
+    if (doc) existing.doc = doc;
+}
+
+function addMemberName(typeName, member, callable, detail, doc) {
+    if (!typeName || !member) return;
+    let set = autocompleteSet.get(typeName);
+    if (!set) {
+        set = new Set();
+        autocompleteSet.set(typeName, set);
+        autocompleteData[typeName] = [];
+    }
+    if (!set.has(member)) {
+        set.add(member);
+        autocompleteData[typeName].push(member);
+    }
+    const key = typeName + '.' + member;
+    const existing = autocompleteMeta[key];
+    if (!existing) {
+        autocompleteMeta[key] = { callable: Boolean(callable), detail: detail || typeName, doc: doc || '' };
+        return;
+    }
+    if (callable) existing.callable = true;
+    if (detail && detail !== typeName) existing.detail = detail;
+    if (doc && (!existing.doc || doc.length > existing.doc.length)) existing.doc = doc;
+}
+
+function mergeMemberSet(target, source) {
+    const members = autocompleteData[source] || [];
+    for (const member of members) {
+        const meta = autocompleteMeta[source + '.' + member];
+        addMemberName(target, member, meta && meta.callable, meta ? meta.detail : source, meta ? meta.doc : '');
+    }
+}
+
+function inheritClassMembers(name, stack) {
+    const parent = builtinClassParents[name];
+    if (!parent) return;
+    const active = stack || new Set();
+    if (active.has(name)) return;
+    active.add(name);
+    inheritClassMembers(parent, active);
+    if (autocompleteSet.has(parent)) mergeMemberSet(name, parent);
+    active.delete(name);
+}
+
+function cleanDocumentation(value) {
+    return String(value || '')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function apiDocumentation(apiData, reference) {
+    if (!reference) return '';
+    const entry = typeof reference === 'string' ? apiData[reference] : null;
+    return entry ? cleanDocumentation(entry.documentation) : '';
+}
+
+function isSignalEntry(entry) {
+    if (!entry || typeof entry !== 'object' || !entry.keys || typeof entry.keys !== 'object') return false;
+    return Boolean(entry.keys.Connect || entry.keys.Wait || entry.keys.Once);
+}
+
+function describeEntry(typeName, memberName, entry, apiData, options) {
+    if (!entry || typeof entry !== 'object') return null;
+    const opts = options || {};
+    const overloads = entry.overloads && typeof entry.overloads === 'object' ? Object.keys(entry.overloads) : [];
+    const params = Array.isArray(entry.params) ? entry.params : [];
+    const returns = Array.isArray(entry.returns) ? entry.returns : [];
+    const callable = overloads.length > 0 || params.length > 0 || returns.length > 0;
+    const signal = !callable && isSignalEntry(entry);
+    const isGlobal = Boolean(opts.global);
+    const owner = opts.owner || typeName || '';
+    const separator = opts.separator || '.';
+    let paramText = '';
+    if (overloads.length) {
+        paramText = overloads.length === 1 ? overloads[0].split(' -> ')[0] : '(...)';
+    } else if (callable) {
+        const names = params.map(param => param && param.name).filter(Boolean);
+        const shown = (!isGlobal && names[0] === 'self') ? names.slice(1) : names;
+        paramText = '(' + shown.map(name => name === 'params' ? '...' : name).join(', ') + ')';
+    }
+    const callSignature = callable ? memberName + paramText : memberName;
+    const fullSignature = callable
+        ? (owner && !isGlobal ? owner + separator + callSignature : callSignature)
+        : (owner && !isGlobal ? owner + '.' + memberName : memberName);
+    const detail = callable ? callSignature : signal ? 'RBXScriptSignal' : 'property';
+    const lines = ['```lua', fullSignature, '```'];
+    if (signal) lines.push('', 'RBXScriptSignal event');
+    const description = cleanDocumentation(entry.documentation);
+    if (description) lines.push('', description);
+    const paramLines = [];
+    for (const param of params) {
+        if (!param || !param.name || param.name === 'self') continue;
+        const pdoc = apiDocumentation(apiData, param.documentation);
+        if (pdoc) paramLines.push('- `' + param.name + '`: ' + pdoc);
+    }
+    if (paramLines.length) lines.push('', '**Parameters**', '', ...paramLines);
+    const returnLines = returns.map(reference => apiDocumentation(apiData, reference)).filter(Boolean);
+    if (returnLines.length) lines.push('', '**Returns**', '', ...returnLines.map(text => '- ' + text));
+    if (overloads.length) {
+        lines.push('', '**Overloads**', '');
+        for (const overload of overloads) lines.push('- `' + memberName + overload + '`');
+    }
+    if (entry.learn_more_link) lines.push('', '[Documentation](' + entry.learn_more_link + ')');
+    return { callable: callable, detail: detail, doc: lines.join('\n') };
+}
+
+function describeGlobalDoc(name, entry) {
+    const lines = ['```lua', name, '```'];
+    const description = cleanDocumentation(entry.documentation);
+    if (description) lines.push('', description);
+    if (entry.learn_more_link) lines.push('', '[Documentation](' + entry.learn_more_link + ')');
+    return lines.join('\n');
+}
+
+function addServiceName(name, doc, link) {
+    if (!name) return;
+    const existing = autocompleteServices.get(name);
+    if (!existing) {
+        autocompleteServices.set(name, { doc: doc || '', link: link || '' });
+        return;
+    }
+    if (doc && doc.length > (existing.doc || '').length) existing.doc = doc;
+    if (link) existing.link = link;
+}
+
+function serviceDocumentation(name, info) {
+    const lines = ['```lua', 'game:GetService("' + name + '")', '```'];
+    if (info && info.doc) lines.push('', info.doc);
+    if (info && info.link) lines.push('', '[Documentation](' + info.link + ')');
+    return lines.join('\n');
+}
+
+function classDocumentation(name, codeSample) {
+    const info = autocompleteClassDocs[name];
+    const lines = ['```lua', codeSample || name, '```'];
+    if (info && info.doc) lines.push('', info.doc);
+    if (info && info.link) lines.push('', '[Documentation](' + info.link + ')');
+    return lines.join('\n');
+}
+
+function addDataModelServiceMembers() {
+    for (const name of dataModelServiceMembers) {
+        addMemberName('DataModel', name, false, 'service', serviceDocumentation(name, autocompleteServices.get(name)));
+    }
+}
+
+function builtinGlobalClassDoc(name, sourceClass, sample, summary) {
+    const info = autocompleteClassDocs[sourceClass];
+    const lines = ['```lua', sample || name, '```'];
+    if (summary) lines.push('', summary);
+    if (info && info.doc) lines.push('', info.doc);
+    if (info && info.link) lines.push('', '[Documentation](' + info.link + ')');
+    return lines.join('\n');
+}
+
+function applyBuiltinGlobalDocs() {
+    addGlobalName('game', 'variable', 'DataModel',
+        builtinGlobalClassDoc('game', 'DataModel', 'game', "Global reference to the game's `DataModel`, the root of Roblox's instance hierarchy and parent of all services."), true);
+    addGlobalName('workspace', 'variable', 'Workspace',
+        builtinGlobalClassDoc('workspace', 'Workspace', 'workspace', 'Global reference to the `Workspace` service, which contains all 3D objects in the game.'), true);
+    addGlobalName('script', 'variable', 'Script',
+        builtinGlobalClassDoc('script', 'Script', 'script', 'Reference to the running `Script` instance (such as a `Script`, `LocalScript`, or `ModuleScript`).'), true);
+    addGlobalName('plugin', 'variable', 'Plugin',
+        builtinGlobalClassDoc('plugin', 'Plugin', 'plugin', 'Reference to the `Plugin` instance when this code is running in a plugin context.'), true);
+    addGlobalName('shared', 'variable', 'table', ['```lua', 'shared', '```', '', 'Global table shared between scripts in the same context.'].join('\n'), true);
+    addGlobalName('_G', 'variable', 'table', ['```lua', '_G', '```', '', 'Global environment table for the current Lua state.'].join('\n'), true);
+    addGlobalName('_VERSION', 'variable', 'string', ['```lua', '_VERSION', '```', '', 'String containing the current Lua version.'].join('\n'), true);
+    addGlobalName('Enum', 'module', 'Enum', ['```lua', 'Enum', '```', '', 'Global table containing Roblox enums, for example `Enum.KeyCode.E`.'].join('\n'), true);
+}
+
+function addApiMembers(typeName, keysMap, apiData, separator) {
+    if (!keysMap || typeof keysMap !== 'object') return;
+    for (const [member, reference] of Object.entries(keysMap)) {
+        const entry = typeof reference === 'string' ? apiData[reference] : null;
+        const info = describeEntry(typeName, member, entry, apiData, { owner: typeName, separator: separator || '.' });
+        if (info) addMemberName(typeName, member, info.callable, info.detail, info.doc);
+        else addMemberName(typeName, member, false, 'property', '');
+    }
+}
+
+function loadAutocompleteData(apiData) {
+    if (!apiData || typeof apiData !== 'object') return;
+    const instanceClasses = new Set();
+    for (const key of Object.keys(apiData)) {
+        const entry = apiData[key];
+        if (!entry || typeof entry !== 'object') continue;
+        let match = key.match(/^@luau\/global\/([^./]+)$/);
+        if (match) {
+            const name = match[1];
+            if (entry.keys) {
+                addGlobalName(name, 'module', 'library', describeGlobalDoc(name, entry), true);
+                addApiMembers(name, entry.keys, apiData, '.');
+            } else {
+                const info = describeEntry('', name, entry, apiData, { global: true });
+                addGlobalName(name, 'function', info && info.callable ? info.detail : name + '(...)', info ? info.doc : '', true);
+            }
+            continue;
+        }
+        match = key.match(/^@roblox\/global\/([^./]+)$/);
+        if (match) {
+            const name = match[1];
+            if (entry.keys) {
+                const isLibrary = builtinModuleNames.has(name);
+                addGlobalName(name, isLibrary ? 'module' : 'class', isLibrary ? 'library' : 'datatype', describeGlobalDoc(name, entry), true);
+                addApiMembers(name, entry.keys, apiData, '.');
+                autocompleteClassDocs[name] = {
+                    doc: cleanDocumentation(entry.documentation),
+                    link: entry.learn_more_link || ''
+                };
+            } else {
+                const info = describeEntry('', name, entry, apiData, { global: true });
+                addGlobalName(name, 'function', info && info.callable ? info.detail : name + '(...)', info ? info.doc : '', true);
+            }
+            continue;
+        }
+        match = key.match(/^@roblox\/globaltype\/([^./]+)$/);
+        if (match) {
+            const className = match[1];
+            if (entry.keys) {
+                addApiMembers(className, entry.keys, apiData, ':');
+                autocompleteClassDocs[className] = {
+                    doc: cleanDocumentation(entry.documentation),
+                    link: entry.learn_more_link || ''
+                };
+            }
+            if (String(entry.learn_more_link || '').includes('/classes/')) instanceClasses.add(className);
+            if (className.endsWith('Service') || builtinServiceNames.has(className)) {
+                addServiceName(className, cleanDocumentation(entry.documentation), entry.learn_more_link || '');
+            }
+            continue;
+        }
+        match = key.match(/^@roblox\/enum\/([^./]+)$/);
+        if (match) {
+            const name = match[1];
+            const items = entry.keys || {};
+            if (!autocompleteEnums[name]) autocompleteEnums[name] = [];
+            for (const [item, reference] of Object.entries(items)) {
+                if (!autocompleteEnums[name].includes(item)) autocompleteEnums[name].push(item);
+                const itemEntry = typeof reference === 'string' ? apiData[reference] : null;
+                const itemDescription = itemEntry ? cleanDocumentation(itemEntry.documentation) : '';
+                const itemDoc = ['```lua', 'Enum.' + name + '.' + item, '```'];
+                if (itemDescription) itemDoc.push('', itemDescription);
+                if (itemEntry && itemEntry.learn_more_link) itemDoc.push('', '[Documentation](' + itemEntry.learn_more_link + ')');
+                autocompleteMeta['Enum.' + name + '.' + item] = {
+                    callable: false,
+                    detail: 'Enum.' + name,
+                    doc: itemDoc.join('\n')
+                };
+            }
+        }
+    }
+    if (autocompleteSet.has('Instance')) {
+        for (const className of instanceClasses) {
+            if (className !== 'Instance') mergeMemberSet(className, 'Instance');
+        }
+    }
+    for (const className of autocompleteSet.keys()) inheritClassMembers(className);
+    addDataModelServiceMembers();
+    applyBuiltinGlobalDocs();
+    seedExecutorCompletions();
+}
+
+function executorDoc(signature, summary, returns) {
+    const lines = ['```lua', signature, '```'];
+    if (summary) lines.push('', summary);
+    if (returns) lines.push('', '**Returns**', '', '- ' + returns);
+    return lines.join('\n');
+}
+
+function registerExecutorLibrary(name, typeName, detail, summary) {
+    const existing = autocompleteGlobals.get(name);
+    if (!existing || !existing.doc) {
+        addGlobalName(name, 'module', detail, executorDoc(detail, summary), true);
+    }
+    if (typeName && typeName !== name) globalTypeAliases[name] = typeName;
+}
+
+function registerExecutorMember(typeName, name, signature, summary, options) {
+    const opts = options || {};
+    const callable = opts.callable !== false;
+    const detail = opts.detail || signature;
+    const doc = executorDoc(signature, summary, opts.returns);
+    addMemberName(typeName, name, callable, detail, doc);
+    if (opts.propertyType) executorMemberPropertyTypes[typeName + '.' + name] = opts.propertyType;
+    if (opts.returnType) executorMemberReturnTypes[typeName + '.' + name] = opts.returnType;
+}
+
+function seedExecutorCompletions() {
+    for (const [name, signature, summary, returns] of executorGlobalFunctions) {
+        const existing = autocompleteGlobals.get(name);
+        if (existing && existing.doc) continue;
+        addGlobalName(name, 'function', signature, executorDoc(signature, summary, returns), true);
+    }
+
+    registerExecutorLibrary('base64', 'base64', 'base64', 'Base64 encoding and decoding helpers.');
+    registerExecutorMember('base64', 'encode', 'base64.encode(data)', 'Encodes `data` as a standard base64 string.', { returns: '`string`' });
+    registerExecutorMember('base64', 'decode', 'base64.decode(data)', 'Decodes a base64 string back into raw bytes.', { returns: '`string`' });
+
+    registerExecutorLibrary('crypt', 'crypt', 'crypt', 'Hashing, HMAC, random bytes, AES, base64, and LZ4 helpers.');
+    registerExecutorMember('crypt', 'base64encode', 'crypt.base64encode(data)', 'Encodes `data` as a standard base64 string.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'base64decode', 'crypt.base64decode(data)', 'Decodes a base64 string back into raw bytes.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'base64_encode', 'crypt.base64_encode(data)', 'Alias of `crypt.base64encode(data)`. Encodes `data` as base64.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'base64_decode', 'crypt.base64_decode(data)', 'Alias of `crypt.base64decode(data)`. Decodes a base64 string.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'base64', 'crypt.base64', 'Table containing `encode` and `decode` base64 helpers.', { callable: false, detail: 'crypt.base64', propertyType: 'crypt.base64' });
+    registerExecutorMember('crypt.base64', 'encode', 'crypt.base64.encode(data)', 'Encodes `data` as a standard base64 string.', { returns: '`string`' });
+    registerExecutorMember('crypt.base64', 'decode', 'crypt.base64.decode(data)', 'Decodes a base64 string back into raw bytes.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'hash', 'crypt.hash(data, algorithm)', 'Hashes `data` and returns a lowercase hex digest. Supported algorithms: `md5`, `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, and `keccak256`.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'hmac', 'crypt.hmac(key, message, algorithm)', 'Computes an HMAC over `message` with `key` using the selected hash algorithm and returns the base64-encoded digest.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'random', 'crypt.random(size)', 'Returns `size` cryptographically random raw bytes (maximum 1 MiB).', { returns: '`string`' });
+    registerExecutorMember('crypt', 'generatebytes', 'crypt.generatebytes(size)', 'Returns `size` random bytes encoded as base64.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'generatekey', 'crypt.generatekey()', 'Returns 32 random bytes encoded as base64.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'generateblocksize', 'crypt.generateblocksize(algorithm)', 'Returns the hash block size in bytes for `algorithm`.', { returns: '`number`' });
+    registerExecutorMember('crypt', 'encrypt', 'crypt.encrypt(data, key, vector, mode)', 'Encrypts `data` with AES and returns base64 ciphertext plus the base64 IV when the mode uses one. Key is 16, 24, or 32 bytes (raw or base64); `mode` defaults to CBC and supports ECB, CBC, CFB, OFB, and CTR.', { returns: '`string, string?`' });
+    registerExecutorMember('crypt', 'decrypt', 'crypt.decrypt(data, key, vector, mode)', 'Decrypts AES data using the same key and mode options as `crypt.encrypt` and returns the raw plaintext.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'lz4compress', 'crypt.lz4compress(data)', 'Compresses `data` with LZ4.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'lz4decompress', 'crypt.lz4decompress(data, size)', 'Decompresses LZ4 data to the expected `size` in bytes.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'l4zcompress', 'crypt.l4zcompress(data)', 'Alias of `crypt.lz4compress(data)`. Compresses `data` with LZ4.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'l4zdecompress', 'crypt.l4zdecompress(data, size)', 'Alias of `crypt.lz4decompress(data, size)`. Decompresses LZ4 data.', { returns: '`string`' });
+    registerExecutorMember('crypt', 'lz4', 'crypt.lz4', 'Table containing `compress` and `decompress` LZ4 helpers.', { callable: false, detail: 'crypt.lz4', propertyType: 'crypt.lz4' });
+    registerExecutorMember('crypt.lz4', 'compress', 'crypt.lz4.compress(data)', 'Compresses `data` with LZ4.', { returns: '`string`' });
+    registerExecutorMember('crypt.lz4', 'decompress', 'crypt.lz4.decompress(data, size)', 'Decompresses LZ4 data to the expected `size` in bytes.', { returns: '`string`' });
+
+    registerExecutorLibrary('http', 'http', 'http', 'HTTP helper library.');
+    registerExecutorMember('http', 'request', 'http.request(options)', 'Alias of `request(options)`. Performs an HTTP request and returns the response table.', { returns: '`{ Success, Body, StatusCode, StatusMessage, Headers }`' });
+
+    registerExecutorLibrary('Drawing', 'Drawing', 'Drawing', 'Executor drawing library backed by Roblox GUI objects.');
+    registerExecutorMember('Drawing', 'new', 'Drawing.new(drawingType)', 'Creates a drawing object. Valid types are `Line`, `Square`, `Rectangle`, `Circle`, `Text`, `Image`, `Triangle`, and `Quad`.', { returns: '`DrawingObject`', returnType: 'DrawingObject' });
+    registerExecutorMember('Drawing', 'Fonts', 'Drawing.Fonts', 'Font presets for `Text` drawings: `UI = 0`, `System = 1`, `Plex = 2`, `Monospace = 3`.', { callable: false, detail: 'Drawing.Fonts', propertyType: 'Drawing.Fonts' });
+    registerExecutorMember('Drawing.Fonts', 'UI', 'Drawing.Fonts.UI', 'UI font preset (`0`).', { callable: false, detail: '`0`' });
+    registerExecutorMember('Drawing.Fonts', 'System', 'Drawing.Fonts.System', 'System font preset (`1`).', { callable: false, detail: '`1`' });
+    registerExecutorMember('Drawing.Fonts', 'Plex', 'Drawing.Fonts.Plex', 'Plex font preset (`2`).', { callable: false, detail: '`2`' });
+    registerExecutorMember('Drawing.Fonts', 'Monospace', 'Drawing.Fonts.Monospace', 'Monospace font preset (`3`).', { callable: false, detail: '`3`' });
+    const drawingProperties = [
+        ['Visible', 'boolean', 'Controls whether the drawing is rendered.'],
+        ['Color', 'Color3', 'Primary drawing color.'],
+        ['Transparency', 'number', 'Transparency from `0` (opaque) to `1` (invisible).'],
+        ['ZIndex', 'number', 'Render order relative to other GUI objects.'],
+        ['From', 'Vector2', 'Line start point.'],
+        ['To', 'Vector2', 'Line end point.'],
+        ['Thickness', 'number', 'Stroke thickness for Line, Square, Rectangle, Circle, Triangle, and Quad drawings.'],
+        ['Size', 'Vector2 | number', 'Vector2 dimensions for Square, Rectangle, and Image; text size number for Text drawings.'],
+        ['Position', 'Vector2', 'Top-left position for Square, Rectangle, Circle, Text, and Image drawings.'],
+        ['Filled', 'boolean', 'Whether Square, Rectangle, Circle, Triangle, or Quad drawings are filled.'],
+        ['Radius', 'number', 'Circle radius in pixels.'],
+        ['NumSides', 'number', 'Number of polygon sides used to approximate a Circle (default `64`).'],
+        ['PointA', 'Vector2', 'First point for Triangle and Quad drawings.'],
+        ['PointB', 'Vector2', 'Second point for Triangle and Quad drawings.'],
+        ['PointC', 'Vector2', 'Third point for Triangle and Quad drawings.'],
+        ['PointD', 'Vector2', 'Fourth point for Quad drawings.'],
+        ['Text', 'string', 'Text content for Text drawings.'],
+        ['Center', 'boolean', 'Centers text horizontally around `Position`.'],
+        ['Outline', 'boolean', 'Draws a stroke around Text drawings.'],
+        ['OutlineColor', 'Color3', 'Text stroke color.'],
+        ['Font', 'number', 'Font preset index from `Drawing.Fonts`.'],
+        ['TextBounds', 'Vector2', 'Read-only measured text bounds for Text drawings.'],
+        ['Data', 'string', 'Image asset URI or content string for Image drawings.'],
+        ['Rounding', 'number', 'Corner rounding in pixels for Image drawings.']
+    ];
+    for (const [name, detail, summary] of drawingProperties) {
+        registerExecutorMember('DrawingObject', name, 'drawing.' + name, summary, { callable: false, detail: detail });
+    }
+    registerExecutorMember('DrawingObject', 'Remove', 'drawing:Remove()', 'Destroys the underlying GUI object and removes the drawing from the cache.');
+    registerExecutorMember('DrawingObject', 'Destroy', 'drawing:Destroy()', 'Alias of `drawing:Remove()`. Destroys the drawing object.');
+
+    registerExecutorLibrary('MessageBox', 'MessageBox', 'MessageBox', 'Custom message box builder.');
+    registerExecutorMember('MessageBox', 'new', 'MessageBox.new(options)', 'Creates a custom dialog. `options` accepts `Title`, `Text`, `Buttons` (table of labels), `Duration`, `Yield`, `Icon` (preset name or number), and `Callback`.', { returns: '`MessageBoxDialog`', returnType: 'MessageBoxDialog' });
+    registerExecutorMember('MessageBox', 'Icons', 'MessageBox.Icons', 'Icon presets: `Error = 1`, `Question = 2`, `Warning = 3`, `Information = 4`.', { callable: false, detail: 'MessageBox.Icons', propertyType: 'MessageBox.Icons' });
+    registerExecutorMember('MessageBox.Icons', 'Error', 'MessageBox.Icons.Error', 'Error icon preset (`1`).', { callable: false, detail: '`1`' });
+    registerExecutorMember('MessageBox.Icons', 'Question', 'MessageBox.Icons.Question', 'Question icon preset (`2`).', { callable: false, detail: '`2`' });
+    registerExecutorMember('MessageBox.Icons', 'Warning', 'MessageBox.Icons.Warning', 'Warning icon preset (`3`).', { callable: false, detail: '`3`' });
+    registerExecutorMember('MessageBox.Icons', 'Information', 'MessageBox.Icons.Information', 'Information icon preset (`4`).', { callable: false, detail: '`4`' });
+    registerExecutorMember('MessageBoxDialog', 'Show', 'dialog:Show()', 'Shows the dialog. Yields until the user responds unless `Yield = false` was passed.');
+    registerExecutorMember('MessageBoxDialog', 'Close', 'dialog:Close()', 'Closes the dialog if it is currently open.');
+    registerExecutorMember('MessageBoxDialog', 'Destroy', 'dialog:Destroy()', 'Alias of `dialog:Close()`.');
+    registerExecutorMember('MessageBoxDialog', 'OnChoice', 'dialog:OnChoice(fn)', 'Registers a callback invoked with the selected button label.');
+
+    registerExecutorLibrary('Regex', 'Regex', 'Regex', 'Regular expression helpers backed by the executor bridge.');
+    registerExecutorMember('Regex', 'new', 'Regex.new(pattern)', 'Compiles a regular expression pattern and returns a `RegexPattern`.', { returns: '`RegexPattern`', returnType: 'RegexPattern' });
+    registerExecutorMember('Regex', 'Escape', 'Regex.Escape(text)', 'Escapes regular expression metacharacters in `text`.', { returns: '`string`' });
+    registerExecutorMember('RegexPattern', 'pattern', 'regex.pattern', 'The original pattern string.', { callable: false, detail: 'string' });
+    registerExecutorMember('RegexPattern', 'Match', 'regex:Match(text)', 'Matches the pattern against `text`. Returns `nil` when there is no match, otherwise a table containing `Captures`.', { returns: '`{ Captures: table }?`' });
+    registerExecutorMember('RegexPattern', 'Replace', 'regex:Replace(text, replacement)', 'Replaces every match of the pattern in `text` with `replacement`.', { returns: '`string`' });
+
+    registerExecutorLibrary('WebSocket', 'WebSocket', 'WebSocket', 'WebSocket client library.');
+    registerExecutorLibrary('websocket', 'WebSocket', 'WebSocket', 'Alias of `WebSocket`. WebSocket client library.');
+    registerExecutorMember('WebSocket', 'connect', 'WebSocket.connect(url)', 'Opens a WebSocket connection to `url`. Call with dot syntax (`WebSocket.connect(url)`).', { returns: '`WebSocketConnection`', returnType: 'WebSocketConnection' });
+    registerExecutorMember('WebSocket', 'Connect', 'WebSocket.Connect(url)', 'Alias of `WebSocket.connect(url)`. Opens a WebSocket connection.', { returns: '`WebSocketConnection`', returnType: 'WebSocketConnection' });
+    registerExecutorMember('WebSocketConnection', 'Id', 'connection.Id', 'Bridge identifier for the active WebSocket connection.', { callable: false, detail: 'string' });
+    registerExecutorMember('WebSocketConnection', 'OnMessage', 'connection.OnMessage', 'Signal fired with each received message string.', { callable: false, detail: 'WebSocketSignal', propertyType: 'WebSocketSignal' });
+    registerExecutorMember('WebSocketConnection', 'OnClose', 'connection.OnClose', 'Signal fired when the connection closes.', { callable: false, detail: 'WebSocketSignal', propertyType: 'WebSocketSignal' });
+    registerExecutorMember('WebSocketConnection', 'OnError', 'connection.OnError', 'Signal fired with an error message when the connection fails.', { callable: false, detail: 'WebSocketSignal', propertyType: 'WebSocketSignal' });
+    registerExecutorMember('WebSocketConnection', 'Send', 'connection:Send(data)', 'Sends `data` as a text frame.');
+    registerExecutorMember('WebSocketConnection', 'Close', 'connection:Close()', 'Closes the WebSocket connection and disconnects it from the poll loop.');
+    registerExecutorMember('WebSocketSignal', 'Connect', 'signal:Connect(callback)', 'Connects `callback` to the signal and returns a subscription.', { returns: '`WebSocketSubscription`', returnType: 'WebSocketSubscription' });
+    registerExecutorMember('WebSocketSignal', 'Once', 'signal:Once(callback)', 'Connects `callback` for the next event only and returns a subscription.', { returns: '`WebSocketSubscription`', returnType: 'WebSocketSubscription' });
+    registerExecutorMember('WebSocketSignal', 'Wait', 'signal:Wait()', 'Yields until the next event fires and returns the event arguments.', { returns: '`...any`' });
+    registerExecutorMember('WebSocketSubscription', 'Disconnect', 'subscription:Disconnect()', 'Disconnects the callback from the signal.');
+
+    const dataModelExecutorMembers = [
+        ['HttpGet', 'game:HttpGet(url, nocache)', 'Downloads the text at `url`, caching unless `nocache = true`.', '`string`'],
+        ['HttpGetAsync', 'game:HttpGetAsync(url, nocache)', 'Alias of `game:HttpGet(url, nocache)`. Downloads text from `url`.', '`string`'],
+        ['httpget', 'game:httpget(url, nocache)', 'Alias of `game:HttpGet(url, nocache)`. Downloads text from `url`.', '`string`'],
+        ['http_get', 'game:http_get(url, nocache)', 'Alias of `game:HttpGet(url, nocache)`. Downloads text from `url`.', '`string`'],
+        ['HttpPost', 'game:HttpPost(url, body, contenttype)', 'Sends an HTTP POST with `body` and returns the response body. Optional `contenttype` sets the `Content-Type` header.', '`string`'],
+        ['HttpPostAsync', 'game:HttpPostAsync(url, body, contenttype)', 'Alias of `game:HttpPost(url, body, contenttype)`. Returns the response body.', '`string`'],
+        ['FindService', 'game:FindService(serviceName)', 'Returns a protected proxy for the named service if it exists, or `nil`.', '`Instance?`'],
+        ['Service', 'game:Service(serviceName)', 'Returns a protected proxy for the named service. Equivalent to `game:GetService(serviceName)`.', '`Instance`']
+    ];
+    for (const [name, signature, summary, returns] of dataModelExecutorMembers) {
+        addMemberName('DataModel', name, true, signature, executorDoc(signature, summary, returns));
+    }
+}
+
+function seedBuiltinCompletions() {
+    for (const keyword of luaKeywords) addGlobalName(keyword, 'keyword', 'Lua keyword');
+    for (const constant of luaConstants) addGlobalName(constant, 'constant', 'Lua constant');
+    for (const name of builtinGlobalFunctions) addGlobalName(name, 'function', name + '(...)');
+    for (const name of builtinGlobalNames) {
+        if (builtinModuleNames.has(name)) addGlobalName(name, 'module', 'library');
+        else if (builtinVariableNames.has(name)) addGlobalName(name, 'variable', 'global');
+        else addGlobalName(name, 'class', 'datatype');
+    }
+    for (const [name, members] of Object.entries(builtinLibraries)) {
+        addGlobalName(name, 'module', 'library');
+        for (const member of members) addMemberName(name, member, true, member + '(...)');
+    }
+    for (const [name, spec] of Object.entries(builtinTypes)) {
+        for (const member of spec.methods || []) addMemberName(name, member, true, member + '(...)');
+        for (const member of spec.props || []) addMemberName(name, member, false, 'property');
+    }
+    addGlobalName('Enum', 'module', 'Roblox enums', '', true);
+    for (const name of builtinServiceNames) addServiceName(name, '', '');
+    addDataModelServiceMembers();
+    addMemberName('RBXScriptSignal', 'Connect', true, 'Connect(callback)',
+        '```lua\nRBXScriptSignal:Connect(callback)\n```\n\nConnects the given function to the event and returns an `RBXScriptConnection`.');
+    addMemberName('RBXScriptSignal', 'Once', true, 'Once(callback)',
+        '```lua\nRBXScriptSignal:Once(callback)\n```\n\nConnects the given function to the event so it runs only the next time the event fires, then disconnects automatically.');
+    addMemberName('RBXScriptSignal', 'ConnectParallel', true, 'ConnectParallel(callback)',
+        '```lua\nRBXScriptSignal:ConnectParallel(callback)\n```\n\nConnects the given function to run in parallel when the event fires.');
+    addMemberName('RBXScriptSignal', 'Wait', true, 'Wait()',
+        '```lua\nRBXScriptSignal:Wait()\n```\n\nYields the current thread until the event fires and returns the arguments passed by the event.');
+    addMemberName('RBXScriptConnection', 'Disconnect', true, 'Disconnect()',
+        '```lua\nRBXScriptConnection:Disconnect()\n```\n\nDisconnects the connection so the callback is no longer called.');
+    addMemberName('RBXScriptConnection', 'Connected', false, 'property',
+        '```lua\nRBXScriptConnection.Connected\n```\n\nWhether the connection is still connected.');
+    addGlobalName('RBXScriptSignal', 'class', 'RBXScriptSignal',
+        '```lua\nRBXScriptSignal\n```\n\nAn event signal that can be connected to and waited on with `Connect`, `Once`, `ConnectParallel`, and `Wait`.', true);
+    addGlobalName('RBXScriptConnection', 'class', 'RBXScriptConnection',
+        '```lua\nRBXScriptConnection\n```\n\nA connection returned by `RBXScriptSignal:Connect` that can be disconnected.', true);
+    addMemberName('DataModel', 'GetService', true, 'GetService(serviceName)',
+        '```lua\nDataModel:GetService(serviceName)\n```\n\nReturns the service instance associated with the given service name.');
+    addMemberName('Workspace', 'Raycast', true, 'Raycast(origin, direction, params)',
+        '```lua\nWorkspace:Raycast(origin, direction, params)\n```\n\nCasts a ray from the given origin in the given direction and returns the first intersection.');
+    addMemberName('Model', 'GetPivot', true, 'GetPivot()',
+        '```lua\nModel:GetPivot()\n```\n\nReturns the pivot CFrame of the Model.');
+    addMemberName('Model', 'PivotTo', true, 'PivotTo(targetCFrame)',
+        '```lua\nModel:PivotTo(targetCFrame)\n```\n\nMoves the Model so its pivot is at the given CFrame.');
+    applyBuiltinGlobalDocs();
+    seedExecutorCompletions();
+}
+seedBuiltinCompletions();
+
+function stripExpressionComment(expression) {
+    let quote = '';
+    for (let index = 0; index < expression.length; index++) {
+        const char = expression[index];
+        if (quote) {
+            if (char === '\\') { index++; continue; }
+            if (char === quote) quote = '';
+            continue;
+        }
+        if (char === '"' || char === "'") { quote = char; continue; }
+        if (char === '-' && expression[index + 1] === '-') return expression.slice(0, index);
+    }
+    return expression;
+}
+
+function splitChainSegments(expression) {
+    const segments = [];
+    let current = '';
+    let parens = 0;
+    let brackets = 0;
+    let braces = 0;
+    let quote = '';
+    const push = () => {
+        const text = current.trim();
+        if (text) segments.push(text);
+        current = '';
+    };
+    for (let index = 0; index < expression.length; index++) {
+        const char = expression[index];
+        if (quote) {
+            current += char;
+            if (char === '\\') {
+                if (index + 1 < expression.length) current += expression[++index];
+            } else if (char === quote) {
+                quote = '';
+            }
+            continue;
+        }
+        if (char === '"' || char === "'") {
+            quote = char;
+            current += char;
+            continue;
+        }
+        if (char === '(') { parens++; current += char; continue; }
+        if (char === ')') { parens = Math.max(0, parens - 1); current += char; continue; }
+        if (char === '[') { brackets++; current += char; continue; }
+        if (char === ']') { brackets = Math.max(0, brackets - 1); current += char; continue; }
+        if (char === '{') { braces++; current += char; continue; }
+        if (char === '}') { braces = Math.max(0, braces - 1); current += char; continue; }
+        if ((char === '.' || char === ':') && parens === 0 && brackets === 0 && braces === 0) {
+            if (char === '.' && (expression[index - 1] === '.' || expression[index + 1] === '.')) {
+                current += char;
+                continue;
+            }
+            push();
+            continue;
+        }
+        current += char;
+    }
+    push();
+    return segments;
+}
+
+function parseChainSegment(segment) {
+    const text = String(segment || '').trim();
+    if (!text) return null;
+    const bracketMatch = text.match(/^\[\s*(["'])([^"']+)\1\s*\]$/);
+    if (bracketMatch) return { member: bracketMatch[2], call: false, args: '' };
+    const match = text.match(/^([A-Za-z_][A-Za-z0-9_]*)(?:\s*\(([\s\S]*)\))?$/);
+    if (!match) return null;
+    return { member: match[1], call: match[2] !== undefined, args: match[2] || '' };
+}
+
+function firstStringArgument(args) {
+    const match = String(args || '').match(/^\s*(["'])([A-Za-z0-9_]+)\1/);
+    return match ? match[2] : null;
+}
+
+function inheritedMemberType(table, typeName, member) {
+    if (!table || !typeName || !member) return null;
+    const visited = new Set();
+    let current = typeName;
+    while (current && !visited.has(current)) {
+        visited.add(current);
+        const found = table[current + '.' + member];
+        if (found) return found;
+        current = builtinClassParents[current];
+    }
+    return null;
+}
+
+function memberPropertyType(typeName, member) {
+    if (!typeName || !member) return null;
+    const memberMeta = autocompleteMeta[typeName + '.' + member];
+    if (memberMeta && (memberMeta.detail === 'RBXScriptSignal' || memberMeta.detail === 'WebSocketSignal')) return memberMeta.detail;
+    const executorType = executorMemberPropertyTypes[typeName + '.' + member];
+    if (executorType) return executorType;
+    if (typeName === 'Model' && characterChildTypes[member]) return characterChildTypes[member];
+    if (typeName === 'DataModel') {
+        if (member === 'Workspace' || member === 'workspace') return 'Workspace';
+        if (autocompleteServices.has(member)) return member;
+        const lower = member.toLowerCase();
+        if (lower === 'lighting' && autocompleteServices.has('Lighting')) return 'Lighting';
+        if (lower === 'players' && autocompleteServices.has('Players')) return 'Players';
+    }
+    if (typeName === 'Players' && (member === 'LocalPlayer' || member === 'localPlayer')) return 'Player';
+    return inheritedMemberType(apiMemberTypes.properties, typeName, member);
+}
+
+function memberReturnType(typeName, member) {
+    if (!typeName || !member) return null;
+    const executorType = executorMemberReturnTypes[typeName + '.' + member];
+    if (executorType) return executorType;
+    if (typeName === 'RBXScriptSignal' && (member === 'Connect' || member === 'Once' || member === 'ConnectParallel')) {
+        return 'RBXScriptConnection';
+    }
+    return inheritedMemberType(apiMemberTypes.returns, typeName, member);
+}
+
+function resolveExpressionType(expression, model, source, depth, active) {
+    const cleaned = stripExpressionComment(String(expression || '')).trim();
+    if (!cleaned) return null;
+    const segments = splitChainSegments(cleaned);
+    if (!segments.length) return null;
+    const first = parseChainSegment(segments[0]);
+    if (!first) return null;
+    let current = resolveIdentifierType(first.member, model, source, depth || 0, active);
+    if (!current) return null;
+    for (let index = 1; index < segments.length; index++) {
+        const segment = parseChainSegment(segments[index]);
+        if (!segment) return null;
+        if (segment.call) {
+            const argument = firstStringArgument(segment.args);
+            if ((current === 'DataModel' || current === 'Workspace' || current === 'ServiceProvider') &&
+                (segment.member === 'GetService' || segment.member === 'FindService') && argument) {
+                current = argument;
+            } else if (current === 'Instance' && segment.member === 'new' && argument) {
+                current = argument;
+            } else {
+                current = memberReturnType(current, segment.member);
+            }
+        } else {
+            current = memberPropertyType(current, segment.member);
+        }
+        if (!current) return null;
+    }
+    return current;
+}
+
+function resolveIdentifierType(name, model, source, depth, active) {
+    if (!name) return null;
+    if (name === 'Enum') return 'Enum';
+    if (globalTypeAliases[name]) return globalTypeAliases[name];
+    if (autocompleteSet.has(name)) return name;
+    if (!model || depth > 6) return null;
+    const activeNames = active || new Set();
+    if (activeNames.has(name)) return null;
+    const code = source || model.getValue();
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    activeNames.add(name);
+    let resolved = null;
+    const annotation = code.match(new RegExp("local\\s+" + escaped + "\\s*:\\s*([A-Za-z_][A-Za-z0-9_]*)"));
+    if (annotation && (autocompleteSet.has(annotation[1]) || annotation[1] === 'Enum')) {
+        resolved = annotation[1];
+    }
+    if (!resolved) {
+        const pattern = new RegExp("(?:^|[^A-Za-z0-9_.:])" + escaped + "\\s*=(?!=)\\s*([^\\n;]+)", "g");
+        let match;
+        let lastValue = '';
+        while ((match = pattern.exec(code)) !== null) {
+            lastValue = match[1];
+            if (pattern.lastIndex === match.index) pattern.lastIndex++;
+        }
+        if (lastValue) {
+            resolved = resolveExpressionType(lastValue.trim(), model, code, depth + 1, activeNames);
+        }
+    }
+    if (!resolved) {
+        const lowerName = name.toLowerCase();
+        if (lowerName === 'character' && autocompleteSet.has('Model')) resolved = 'Model';
+        else if (lowerName === 'humanoid' && autocompleteSet.has('Humanoid')) resolved = 'Humanoid';
+    }
+    activeNames.delete(name);
+    return resolved;
+}
+
+function resolveCompletionType(base, model) {
+    return resolveIdentifierType(base, model, model ? model.getValue() : '', 0, new Set());
+}
+
+function expressionIsCharacter(expression, model, source, depth, active) {
+    const cleaned = stripExpressionComment(String(expression || '')).trim();
+    if (!cleaned || (depth || 0) > 4) return false;
+    const segments = splitChainSegments(cleaned);
+    if (!segments.length) return false;
+    const last = parseChainSegment(segments[segments.length - 1]);
+    if (!last) return false;
+    if (!last.call && last.member === 'Character' && segments.length > 1) return true;
+    if (segments.length === 1) {
+        if (last.member.toLowerCase() === 'character') return true;
+        if (!model) return false;
+        const code = source || model.getValue();
+        const escaped = last.member.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const pattern = new RegExp("(?:^|[^A-Za-z0-9_.:])" + escaped + "\\s*=(?!=)\\s*([^\\n;]+)", "g");
+        let match;
+        let lastValue = '';
+        while ((match = pattern.exec(code)) !== null) {
+            lastValue = match[1];
+            if (pattern.lastIndex === match.index) pattern.lastIndex++;
+        }
+        if (lastValue) {
+            return expressionIsCharacter(lastValue.trim(), model, code, (depth || 0) + 1, active);
+        }
+    }
+    return false;
+}
+
+function splitLuaList(text) {
+    const parts = [];
+    let current = '';
+    let quote = '';
+    let parens = 0;
+    let brackets = 0;
+    let braces = 0;
+    for (let index = 0; index < text.length; index++) {
+        const char = text[index];
+        if (quote) {
+            current += char;
+            if (char === '\\') {
+                if (index + 1 < text.length) current += text[++index];
+            } else if (char === quote) {
+                quote = '';
+            }
+            continue;
+        }
+        if (char === '"' || char === "'") { quote = char; current += char; continue; }
+        if (char === '(') parens++;
+        else if (char === ')') parens = Math.max(0, parens - 1);
+        else if (char === '[') brackets++;
+        else if (char === ']') brackets = Math.max(0, brackets - 1);
+        else if (char === '{') braces++;
+        else if (char === '}') braces = Math.max(0, braces - 1);
+        if (char === ',' && parens === 0 && brackets === 0 && braces === 0) {
+            parts.push(current.trim());
+            current = '';
+        } else {
+            current += char;
+        }
+    }
+    if (current.trim() || parts.length) parts.push(current.trim());
+    return parts;
+}
+
+function stripLuaLineComment(line) {
+    let quote = '';
+    for (let index = 0; index < line.length; index++) {
+        const char = line[index];
+        if (quote) {
+            if (char === '\\') { index++; continue; }
+            if (char === quote) quote = '';
+            continue;
+        }
+        if (char === '"' || char === "'") { quote = char; continue; }
+        if (char === '-' && line[index + 1] === '-') return line.slice(0, index);
+    }
+    return line;
+}
+
+function findTopLevelEquals(text) {
+    let quote = '';
+    let parens = 0;
+    let brackets = 0;
+    let braces = 0;
+    for (let index = 0; index < text.length; index++) {
+        const char = text[index];
+        if (quote) {
+            if (char === '\\') { index++; continue; }
+            if (char === quote) quote = '';
+            continue;
+        }
+        if (char === '"' || char === "'") { quote = char; continue; }
+        if (char === '(') parens++;
+        else if (char === ')') parens = Math.max(0, parens - 1);
+        else if (char === '[') brackets++;
+        else if (char === ']') brackets = Math.max(0, brackets - 1);
+        else if (char === '{') braces++;
+        else if (char === '}') braces = Math.max(0, braces - 1);
+        if (char === '=' && parens === 0 && brackets === 0 && braces === 0 && text[index - 1] !== '=' && text[index + 1] !== '=') return index;
+    }
+    return -1;
+}
+
+function luaTokens(source) {
+    const tokens = [];
+    let index = 0;
+    while (index < source.length) {
+        const char = source[index];
+        if (char === '-' && source[index + 1] === '-') {
+            const longComment = source.slice(index).match(/^--\[(=*)\[/);
+            if (longComment) {
+                const endMarker = ']' + longComment[1] + ']';
+                const endIndex = source.indexOf(endMarker, index + longComment[0].length);
+                index = endIndex === -1 ? source.length : endIndex + endMarker.length;
+            } else {
+                const nextLine = source.indexOf('\n', index);
+                index = nextLine === -1 ? source.length : nextLine + 1;
+            }
+            continue;
+        }
+        if (char === '"' || char === "'") {
+            const quote = char;
+            index++;
+            while (index < source.length) {
+                const inner = source[index];
+                if (inner === '\\') { index += 2; continue; }
+                if (inner === quote) { index++; break; }
+                if (inner === '\n') break;
+                index++;
+            }
+            continue;
+        }
+        if (char === '[' && source[index + 1] === '[') {
+            const endIndex = source.indexOf(']]', index + 2);
+            index = endIndex === -1 ? source.length : endIndex + 2;
+            continue;
+        }
+        if (/[A-Za-z_]/.test(char)) {
+            let end = index + 1;
+            while (end < source.length && /[A-Za-z0-9_]/.test(source[end])) end++;
+            tokens.push({ word: source.slice(index, end), start: index, end: end });
+            index = end;
+            continue;
+        }
+        index++;
+    }
+    return tokens;
+}
+
+function functionBlockPreview(source, startIndex, signatureEnd) {
+    const body = source.slice(signatureEnd);
+    const tokens = luaTokens(body);
+    const stack = ['function'];
+    let pendingLoopDo = 0;
+    let endIndex = source.length;
+    for (const token of tokens) {
+        const word = token.word;
+        if (word === 'function') stack.push('function');
+        else if (word === 'if') stack.push('if');
+        else if (word === 'for' || word === 'while') { stack.push('loop'); pendingLoopDo++; }
+        else if (word === 'do') {
+            if (pendingLoopDo > 0) pendingLoopDo--;
+            else stack.push('do');
+        } else if (word === 'repeat') stack.push('repeat');
+        else if (word === 'until') {
+            if (stack[stack.length - 1] === 'repeat') stack.pop();
+        } else if (word === 'end') {
+            if (stack.length <= 1) {
+                endIndex = signatureEnd + token.end;
+                break;
+            }
+            stack.pop();
+        }
+    }
+    return source.slice(startIndex, endIndex).trim();
+}
+
+function truncatePreview(text, limit) {
+    const value = String(text || '').replace(/\s+$/, '');
+    return value.length > limit ? value.slice(0, limit - 3) + '...' : value;
+}
+
+function literalKind(value) {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    if ((text[0] === '"' && text[text.length - 1] === '"') || (text[0] === "'" && text[text.length - 1] === "'") ||
+        text.startsWith('[[') || text.startsWith('[=')) return 'string';
+    if (/^-?\d+(?:\.\d+)?$/.test(text)) return 'number';
+    if (text === 'true' || text === 'false') return 'boolean';
+    if (text === 'nil') return 'nil';
+    if (text.startsWith('{') && text.endsWith('}')) return 'table';
+    if (text.startsWith('function')) return 'function';
+    return 'expression';
+}
+
+function collectLocalSymbols(source) {
+    const symbols = new Map();
+    const text = String(source || '');
+    const lines = text.split('\n');
+    const lineOffsets = [];
+    let offset = 0;
+    for (const line of lines) {
+        lineOffsets.push(offset);
+        offset += line.length + 1;
+    }
+    const add = (name, kind, detail, doc) => {
+        if (!name || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return null;
+        let symbol = symbols.get(name);
+        if (!symbol) {
+            symbol = { name: name, kind: kind, detail: detail, doc: doc || '' };
+            symbols.set(name, symbol);
+        }
+        return symbol;
+    };
+    const addParams = (params, lineNumber) => {
+        for (const raw of splitLuaList(params || '')) {
+            const param = raw.trim().replace(/^\.\.\./, '').split(':')[0].trim();
+            if (!param || param === 'self') continue;
+            const symbol = add(param, 'variable', 'parameter', '');
+            if (symbol && !symbol.doc) {
+                symbol.doc = ['```lua', param, '```', '', 'Parameter - line ' + lineNumber].join('\n');
+            }
+        }
+    };
+    const displayText = value => truncatePreview(String(value || '').trim().replace(/\s+/g, ' '), 96).replace(/`/g, "'");
+    const codePreview = (preview) => {
+        const previewLines = preview.split('\n');
+        if (previewLines.length <= 12) return preview;
+        return previewLines.slice(0, 10).join('\n') + '\n    -- ...\n' + previewLines[previewLines.length - 1];
+    };
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+        const rawLine = lines[lineIndex];
+        const stripped = stripLuaLineComment(rawLine);
+        const line = stripped.trim();
+        if (!line) continue;
+        const lineNumber = lineIndex + 1;
+        const localFunctionMatch = rawLine.match(/^\s*local\s+function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)/);
+        if (localFunctionMatch) {
+            const name = localFunctionMatch[1];
+            const params = localFunctionMatch[2].trim();
+            const signatureEnd = lineOffsets[lineIndex] + localFunctionMatch[0].length;
+            const preview = codePreview(functionBlockPreview(text, lineOffsets[lineIndex], signatureEnd));
+            const paramList = splitLuaList(params).map(p => p.trim().split(':')[0].trim()).filter(p => p && p !== 'self');
+            const docLines = ['```lua', preview, '```', '', 'Local function - line ' + lineNumber];
+            if (paramList.length) {
+                docLines.push('', '**Parameters**', '');
+                for (const param of paramList) docLines.push('- `' + param + '`');
+            } else {
+                docLines.push('', 'No parameters.');
+            }
+            const symbol = add(name, 'function', params ? 'local function(' + params + ')' : 'local function', docLines.join('\n'));
+            if (symbol) symbol.detail = params ? 'local function(' + params + ')' : 'local function';
+            addParams(params, lineNumber);
+            continue;
+        }
+        const globalFunctionMatch = rawLine.match(/^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)/);
+        if (globalFunctionMatch) {
+            const name = globalFunctionMatch[1];
+            const params = globalFunctionMatch[2].trim();
+            const signatureEnd = lineOffsets[lineIndex] + globalFunctionMatch[0].length;
+            const preview = codePreview(functionBlockPreview(text, lineOffsets[lineIndex], signatureEnd));
+            const paramList = splitLuaList(params).map(p => p.trim().split(':')[0].trim()).filter(p => p && p !== 'self');
+            const docLines = ['```lua', preview, '```', '', 'Global function - line ' + lineNumber];
+            if (paramList.length) {
+                docLines.push('', '**Parameters**', '');
+                for (const param of paramList) docLines.push('- `' + param + '`');
+            } else {
+                docLines.push('', 'No parameters.');
+            }
+            add(name, 'function', params ? 'function(' + params + ')' : 'function', docLines.join('\n'));
+            addParams(params, lineNumber);
+            continue;
+        }
+        const localMatch = line.match(/^local\s+(?!function\b)(.+)$/);
+        if (localMatch) {
+            const declaration = localMatch[1];
+            const equalsIndex = findTopLevelEquals(declaration);
+            const namesPart = equalsIndex === -1 ? declaration : declaration.slice(0, equalsIndex);
+            const valuesPart = equalsIndex === -1 ? '' : declaration.slice(equalsIndex + 1);
+            const names = splitLuaList(namesPart);
+            const values = valuesPart ? splitLuaList(valuesPart) : [];
+            const declarationLine = truncatePreview(line, 160);
+            names.forEach((rawName, index) => {
+                const typeSplit = rawName.split(':');
+                const name = typeSplit[0].trim();
+                const typeName = typeSplit.slice(1).join(':').trim();
+                const value = (values[index] || '').trim();
+                const docLines = ['```lua', declarationLine, '```', '', 'Local variable - line ' + lineNumber];
+                if (typeName) docLines.push('', 'Type: `' + typeName + '`');
+                if (value) {
+                    docLines.push('', 'Currently set to `' + displayText(value) + '` (' + literalKind(value) + ')');
+                } else {
+                    docLines.push('', 'Currently unset.');
+                }
+                const symbol = add(name, 'variable', 'local variable', docLines.join('\n'));
+                if (symbol) {
+                    if (value) symbol.value = displayText(value);
+                    if (typeName) symbol.typeName = typeName;
+                }
+            });
+            continue;
+        }
+        const loopMatch = line.match(/^for\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s+(?:=|in\b)/);
+        if (loopMatch) {
+            for (const raw of splitLuaList(loopMatch[1])) {
+                const name = raw.trim();
+                add(name, 'variable', 'loop variable', ['```lua', line, '```', '', 'Loop variable - line ' + lineNumber].join('\n'));
+            }
+        }
+    }
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+        const stripped = stripLuaLineComment(lines[lineIndex]).trim();
+        const match = stripped.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.+)$/);
+        if (!match) continue;
+        const symbol = symbols.get(match[1]);
+        if (!symbol || symbol.detail !== 'local variable') continue;
+        const value = match[2].trim();
+        if (!value) continue;
+        symbol.value = displayText(value);
+        if (!symbol.reassigned) {
+            symbol.doc = symbol.doc.replace('Currently set to ', 'Initial value: ').replace('Currently unset.', 'Declared without a value.');
+            symbol.reassigned = true;
+        }
+        symbol.doc += '\n\nReassigned to `' + displayText(value) + '` (' + literalKind(value) + ', line ' + (lineIndex + 1) + ')';
+    }
+    return symbols;
+}
+
+function trimChainPrefix(prefix) {
+    const text = String(prefix || '');
+    const cuts = [];
+    const stack = [];
+    let index = 0;
+    while (index < text.length) {
+        const char = text[index];
+        if (char === '"' || char === "'") {
+            const quote = char;
+            index++;
+            while (index < text.length) {
+                if (text[index] === '\\') { index += 2; continue; }
+                if (text[index] === quote) { index++; break; }
+                index++;
+            }
+            continue;
+        }
+        if (char === '-' && text[index + 1] === '-') break;
+        if (char === '(' || char === '[' || char === '{') {
+            stack.push({ index: index });
+            index++;
+            continue;
+        }
+        if (char === ')' || char === ']' || char === '}') {
+            if (stack.length) stack.pop();
+            index++;
+            continue;
+        }
+        if (char === '=' || char === ',' || char === ';') {
+            if (char === '=' && (text[index - 1] === '=' || text[index + 1] === '=')) { index++; continue; }
+            cuts.push({ index: index + 1, depth: stack.length });
+            index++;
+            continue;
+        }
+        if (/[A-Za-z_]/.test(char)) {
+            let end = index + 1;
+            while (end < text.length && /[A-Za-z0-9_]/.test(text[end])) end++;
+            const word = text.slice(index, end);
+            if (stack.length === 0 && (word === 'return' || word === 'and' || word === 'or' || word === 'not' || word === 'then' || word === 'do')) {
+                cuts.push({ index: end, depth: 0 });
+            }
+            index = end;
+            continue;
+        }
+        index++;
+    }
+    let cut = 0;
+    if (stack.length) {
+        cut = stack[stack.length - 1].index + 1;
+        for (const candidate of cuts) {
+            if (candidate.depth >= stack.length && candidate.index > cut) cut = candidate.index;
+        }
+    } else {
+        for (const candidate of cuts) {
+            if (candidate.depth === 0 && candidate.index > cut) cut = candidate.index;
+        }
+    }
+    return text.slice(cut).trim();
+}
+
+function expressionBeforeCursor(lineText) {
+    if (!lineText) return null;
+    const text = String(lineText).replace(/\s+$/, '');
+    if (!text) return null;
+    let dotIndex = -1;
+    const last = text[text.length - 1];
+    if (last === '.' || last === ':') {
+        dotIndex = text.length - 1;
+        if (last === '.' && (text[dotIndex - 1] === '.' || text[dotIndex - 2] === '.')) return null;
+    } else {
+        const wordMatch = text.match(/[A-Za-z0-9_]+$/);
+        if (!wordMatch) return null;
+        const before = text.slice(0, text.length - wordMatch[0].length);
+        if (before.endsWith('.') || before.endsWith(':')) dotIndex = before.length - 1;
+        else return null;
+        if (text[dotIndex - 1] === '.') return null;
+    }
+    const expression = trimChainPrefix(text.slice(0, dotIndex).trim());
+    return expression || null;
+}
         const handles = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'left', 'right', 'top', 'bottom'];
 
         const orgDuration = {};
@@ -4338,553 +5703,702 @@ content=r"""
             }
         });
 
-        require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.33.0/min/vs' }});
+require.config({ paths: { 'vs': new URL('monaco', document.baseURI).href.replace(/\/$/, '') } });
 
-        require(['vs/editor/editor.main'], function() {
-            const baseTheme = {
-                base: 'vs-dark',
-                inherit: true,
-                rules: [
-                    { "token": "keyword", "foreground": "C586C0" },
-                    { "token": "constants", "foreground": "4FC1FF" },
-                    { "token": "global", "foreground": "569CD6" },
-                    { "token": "operator", "foreground": "B0C4DE" },
-                    { "token": "variable.language.self", "foreground": "4EC9B0" },
-                    { "token": "comment", "foreground": "608B4E" },
-                    { "token": "string", "foreground": "CE9178" },
-                    { "token": "number", "foreground": "B5CEA8" },
-                    { "token": "number.float", "foreground": "B5CEA8" },
-                    { "token": "number.hex", "foreground": "B5CEA8" },
-                    { "token": "number.binary", "foreground": "B5CEA8" },
-                    { "token": "delimiter", "foreground": "569CD6" },
-                    { "token": "delimiter.bracket", "foreground": "569CD6" },
-                    { "token": "delimiter.array", "foreground": "569CD6" },
-                    { "token": "delimiter.parenthesis", "foreground": "569CD6" },
-                    { "token": "operator.special", "foreground": "007ACC" },
-                    { "token": "variable.parameter.function", "foreground": "9CDCFE" },
-                    { "token": "entity.name.function", "foreground": "DCDCAA" },
-                    { "token": "support.function", "foreground": "569CD6" },
-                    { "token": "support.type", "foreground": "4EC9B0" },
-                    { "token": "function.call", "foreground": "DCDCAA" },
-                    { "token": "class.name", "foreground": "4EC9B0" },
-                    { "token": "type.annotation", "foreground": "569CD6" },
-                    { "token": "template.literal", "foreground": "CE9178" },
-                    { "token": "modifier", "foreground": "B0C4DE" },
-                    { "token": "annotation", "foreground": "FFA500" },
-                    { "token": "variable.other.constant", "foreground": "B0C4DE" },
-                    { "token": "variable.property", "foreground": "9CDCFE" },
-                    { "token": "variable.other.enummember.lua", "foreground": "4EC9B0" },
-                    { "token": "support.function.library", "foreground": "569CD6" },
-                    { "token": "keyword.control.export", "foreground": "C586C0" },
-                    { "token": "storage.type", "foreground": "C586C0" },
-                    { "token": "entity.name.type.alias", "foreground": "4EC9B0" },
-                    { "token": "punctuation.definition.typeparameters", "foreground": "569CD6" },
-                    { "token": "punctuation.definition.block", "foreground": "569CD6" },
-                    { "token": "punctuation.separator.table", "foreground": "569CD6" },
-                    { "token": "punctuation.definition.parameters", "foreground": "569CD6" },
-                    { "token": "variable.parameter.variadic", "foreground": "B0C4DE" },
-                    { "token": "keyword.operator.type.annotation", "foreground": "B0C4DE" },
-                    { "token": "operator.type", "foreground": "FF0000" },
-                    { "token": "punctuation", "foreground": "569CD6" },
-                    { "token": "error", "foreground": "FF0000" },
-                    { "token": "", "foreground": "B0C4DE" }
-                ],
-                colors: {
-                    'editor.background': '#242424',
-                    'editor.lineHighlightBackground': '#292929',
-                }
+require(['vs/editor/editor.main'], function() {
+    const baseTheme = {
+        base: 'vs-dark',
+        inherit: true,
+        rules: [
+            { "token": "keyword", "foreground": "C586C0" },
+            { "token": "constants", "foreground": "4FC1FF" },
+            { "token": "global", "foreground": "569CD6" },
+            { "token": "operator", "foreground": "B0C4DE" },
+            { "token": "variable.language.self", "foreground": "4EC9B0" },
+            { "token": "comment", "foreground": "608B4E" },
+            { "token": "string", "foreground": "CE9178" },
+            { "token": "number", "foreground": "B5CEA8" },
+            { "token": "number.float", "foreground": "B5CEA8" },
+            { "token": "number.hex", "foreground": "B5CEA8" },
+            { "token": "number.binary", "foreground": "B5CEA8" },
+            { "token": "delimiter", "foreground": "569CD6" },
+            { "token": "delimiter.bracket", "foreground": "569CD6" },
+            { "token": "delimiter.array", "foreground": "569CD6" },
+            { "token": "delimiter.parenthesis", "foreground": "569CD6" },
+            { "token": "operator.special", "foreground": "007ACC" },
+            { "token": "variable.parameter.function", "foreground": "9CDCFE" },
+            { "token": "entity.name.function", "foreground": "DCDCAA" },
+            { "token": "support.function", "foreground": "569CD6" },
+            { "token": "support.type", "foreground": "4EC9B0" },
+            { "token": "function.call", "foreground": "DCDCAA" },
+            { "token": "class.name", "foreground": "4EC9B0" },
+            { "token": "type.annotation", "foreground": "569CD6" },
+            { "token": "template.literal", "foreground": "CE9178" },
+            { "token": "modifier", "foreground": "B0C4DE" },
+            { "token": "annotation", "foreground": "FFA500" },
+            { "token": "variable.other.constant", "foreground": "B0C4DE" },
+            { "token": "variable.property", "foreground": "9CDCFE" },
+            { "token": "variable.other.enummember.lua", "foreground": "4EC9B0" },
+            { "token": "support.function.library", "foreground": "569CD6" },
+            { "token": "keyword.control.export", "foreground": "C586C0" },
+            { "token": "storage.type", "foreground": "C586C0" },
+            { "token": "entity.name.type.alias", "foreground": "4EC9B0" },
+            { "token": "punctuation.definition.typeparameters", "foreground": "569CD6" },
+            { "token": "punctuation.definition.block", "foreground": "569CD6" },
+            { "token": "punctuation.separator.table", "foreground": "569CD6" },
+            { "token": "punctuation.definition.parameters", "foreground": "569CD6" },
+            { "token": "variable.parameter.variadic", "foreground": "B0C4DE" },
+            { "token": "keyword.operator.type.annotation", "foreground": "B0C4DE" },
+            { "token": "operator.type", "foreground": "FF0000" },
+            { "token": "punctuation", "foreground": "569CD6" },
+            { "token": "error", "foreground": "FF0000" },
+            { "token": "", "foreground": "B0C4DE" }
+        ],
+        colors: {
+            'editor.background': '#242424',
+            'editor.lineHighlightBackground': '#292929',
+        }
+    };
+    updateEditorTheme = () => {
+        if (originalUI) {
+            monaco.editor.defineTheme('pysploit', {...baseTheme, colors: {'editor.background':'#292929'}});
+            return;
+        }
+        const colors = {...baseTheme.colors};
+        for (const [key, name] of Object.entries(editorColors)) colors[key] = palette[name];
+        colors['scrollbarSlider.background'] = palette.muted + '70';
+        colors['scrollbarSlider.hoverBackground'] = palette.muted + 'A0';
+        colors['scrollbarSlider.activeBackground'] = palette.muted + 'C0';
+        colors['scrollbar.shadow'] = '#00000000';
+        colors['editorOverviewRuler.border'] = '#00000000';
+        colors['editorOverviewRuler.background'] = palette.editor;
+        colors['minimap.background'] = palette.editor;
+        colors['minimapSlider.background'] = '#00000000';
+        colors['minimapSlider.hoverBackground'] = palette.muted + '18';
+        colors['minimapSlider.activeBackground'] = palette.muted + '30';
+        if (imageData) {
+            colors['minimap.background'] = palette.editor;
+            colors['editorGutter.background'] = '#00000000';
+            colors['editor.lineHighlightBackground'] = palette.currentLine + '88';
+        }
+        const rules = baseTheme.rules.map(rule => {
+            const name = rule.token === "" ? "code" : syntaxColors[rule.foreground];
+            return name ? {...rule, foreground: palette[name].slice(1)} : rule;
+        });
+        monaco.editor.defineTheme('pysploit', {...baseTheme, base: isLight(palette.editor) ? 'vs' : 'vs-dark', colors, rules});
+    };
+    updateEditorTheme();
+    monaco.languages.register({
+        id: 'lua',
+        extensions: ['.lua'],
+        aliases: ['Lua', 'lua'],
+    });
+
+    monaco.languages.registerCompletionItemProvider('lua', {
+        triggerCharacters: ['.', ':', '"', "'"],
+        provideCompletionItems: function(model, position) {
+            const word = model.getWordUntilPosition(position);
+            const range = {
+                startLineNumber: position.lineNumber,
+                endLineNumber: position.lineNumber,
+                startColumn: word.startColumn,
+                endColumn: word.endColumn
             };
-            updateEditorTheme = () => {
-                if (originalUI) {
-                    monaco.editor.defineTheme('pysploit', {...baseTheme, colors: {'editor.background':'#292929'}});
+            const lineText = model.getValueInRange({
+                startLineNumber: position.lineNumber,
+                startColumn: 1,
+                endLineNumber: position.lineNumber,
+                endColumn: position.column
+            });
+            const typedPrefix = (word.word || '').toLowerCase();
+            const suggestions = [];
+            const seen = new Set();
+            const kinds = monaco.languages.CompletionItemKind;
+            const kindMap = {
+                keyword: kinds.Keyword,
+                constant: kinds.Constant,
+                function: kinds.Function,
+                method: kinds.Method,
+                module: kinds.Module,
+                class: kinds.Class,
+                variable: kinds.Variable,
+                property: kinds.Property,
+                event: kinds.Event,
+                enum: kinds.Enum,
+                enumMember: kinds.EnumMember,
+                snippet: kinds.Snippet,
+                text: kinds.Text
+            };
+            const kindFor = name => kindMap[name] || kinds.Text;
+
+            function addSuggestion(label, kind, options) {
+                const extra = options || {};
+                const insertText = extra.insertText || label;
+                const key = label + '|' + kind + '|' + insertText;
+                if (seen.has(key)) return;
+                seen.add(key);
+                const item = {
+                    label: label,
+                    kind: kind,
+                    insertText: insertText,
+                    range: range
+                };
+                if (extra.snippet) {
+                    item.insertTextRules = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+                }
+                if (extra.detail) item.detail = extra.detail;
+                if (extra.documentation) {
+                    item.documentation = typeof extra.documentation === 'string'
+                        ? { value: extra.documentation }
+                        : extra.documentation;
+                }
+                if (extra.sortText) item.sortText = extra.sortText;
+                suggestions.push(item);
+            }
+
+            function addMembers(typeName) {
+                if (typeName === 'Enum') {
+                    for (const name of Object.keys(autocompleteEnums)) {
+                        addSuggestion(name, kindFor('enum'), { detail: 'Roblox enum' });
+                    }
                     return;
                 }
-                const colors = {...baseTheme.colors};
-                for (const [key, name] of Object.entries(editorColors)) colors[key] = palette[name];
-                if (imageData) {
-                    colors['minimap.background'] = palette.editor;
-                    colors['editorGutter.background'] = '#00000000';
-                    colors['editor.lineHighlightBackground'] = palette.currentLine + '88';
+                const enumItems = autocompleteEnums[typeName];
+                if (enumItems) {
+                    for (const item of enumItems) {
+                        const meta = autocompleteMeta['Enum.' + typeName + '.' + item];
+                        addSuggestion(item, kindFor('enumMember'), {
+                            detail: meta ? meta.detail : 'Enum.' + typeName,
+                            documentation: meta && meta.doc
+                        });
+                    }
+                    return;
                 }
-                const rules = baseTheme.rules.map(rule => {
-                    const name = rule.token === "" ? "code" : syntaxColors[rule.foreground];
-                    return name ? {...rule, foreground: palette[name].slice(1)} : rule;
+                const members = autocompleteData[typeName] || [];
+                for (const member of members) {
+                    const meta = autocompleteMeta[typeName + '.' + member];
+                    const callable = meta && meta.callable;
+                    const isSignal = Boolean(meta && !callable && (meta.detail === 'RBXScriptSignal' || meta.detail === 'WebSocketSignal'));
+                    addSuggestion(member, kindFor(isSignal ? 'event' : callable ? 'method' : 'property'), {
+                        detail: meta ? meta.detail : typeName,
+                        documentation: meta && meta.doc,
+                        sortText: (callable ? '1' : '2') + member.toLowerCase()
+                    });
+                }
+            }
+
+            const enumItemMatch = lineText.match(/\bEnum\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*[A-Za-z0-9_]*$/);
+            if (enumItemMatch) {
+                addMembers(enumItemMatch[1]);
+                return { suggestions: suggestions };
+            }
+            if (/\bEnum\s*\.\s*[A-Za-z0-9_]*$/.test(lineText)) {
+                addMembers('Enum');
+                return { suggestions: suggestions };
+            }
+            const serviceArgMatch = lineText.match(/(?:^|[^A-Za-z0-9_])GetService\s*\(\s*(["'])([A-Za-z0-9_]*)$/);
+            if (serviceArgMatch) {
+                const servicePrefix = (serviceArgMatch[2] || '').toLowerCase();
+                const serviceNames = Array.from(autocompleteServices.keys()).sort((a, b) => {
+                    const aOrder = preferredServiceOrder.has(a) ? preferredServiceOrder.get(a) : 10000;
+                    const bOrder = preferredServiceOrder.has(b) ? preferredServiceOrder.get(b) : 10000;
+                    return aOrder - bOrder || a.localeCompare(b);
                 });
-                monaco.editor.defineTheme('pysploit', {...baseTheme, base: isLight(palette.editor) ? 'vs' : 'vs-dark', colors, rules});
-            };
-            updateEditorTheme();
-            monaco.languages.register({
-                id: 'lua',
-                extensions: ['.lua'],
-                aliases: ['Lua', 'lua'],
+                for (const name of serviceNames) {
+                    if (servicePrefix && !name.toLowerCase().startsWith(servicePrefix)) continue;
+                    const info = autocompleteServices.get(name);
+                    const order = preferredServiceOrder.has(name) ? preferredServiceOrder.get(name) : 10000;
+                    addSuggestion(name, kindFor('class'), {
+                        detail: 'Roblox service',
+                        documentation: serviceDocumentation(name, info),
+                        sortText: (order < 10000 ? '0' : '1') + String(order).padStart(4, '0') + name.toLowerCase()
+                    });
+                }
+                return { suggestions: suggestions };
+            }
+            let openQuote = '';
+            for (let index = 0; index < lineText.length; index++) {
+                const char = lineText[index];
+                if (openQuote) {
+                    if (char === '\\') { index++; continue; }
+                    if (char === openQuote) openQuote = '';
+                } else if (char === '"' || char === "'") {
+                    openQuote = char;
+                } else if (char === '-' && lineText[index + 1] === '-') {
+                    break;
+                }
+            }
+            if (openQuote) return { suggestions: suggestions };
+            const chainExpression = expressionBeforeCursor(lineText);
+            if (chainExpression) {
+                const source = model.getValueInRange({
+                    startLineNumber: 1,
+                    startColumn: 1,
+                    endLineNumber: position.lineNumber,
+                    endColumn: position.column
+                });
+                const typeName = resolveExpressionType(chainExpression, model, source, 0, new Set());
+                if (typeName) addMembers(typeName);
+                if (typeName === 'Model' && expressionIsCharacter(chainExpression, model, source, 0, new Set())) {
+                    for (const [name, childType] of Object.entries(characterChildTypes)) {
+                        addSuggestion(name, kindFor('property'), {
+                            detail: childType,
+                            documentation: classDocumentation(childType, 'character.' + name),
+                            sortText: '0' + name.toLowerCase()
+                        });
+                    }
+                }
+                return { suggestions: suggestions };
+            }
+
+            const localSource = model.getValueInRange({
+                startLineNumber: 1,
+                startColumn: 1,
+                endLineNumber: position.lineNumber,
+                endColumn: position.column
             });
+            for (const symbol of collectLocalSymbols(localSource).values()) {
+                if (typedPrefix && !symbol.name.toLowerCase().startsWith(typedPrefix)) continue;
+                addSuggestion(symbol.name, kindFor(symbol.kind), {
+                    detail: symbol.detail,
+                    documentation: symbol.doc,
+                    sortText: '0' + symbol.name.toLowerCase()
+                });
+            }
 
-            monaco.languages.registerCompletionItemProvider('lua', {
-                provideCompletionItems: function(model, position) {
-                    const word = model.getWordUntilPosition(position);
-                    const range = {
-                        startLineNumber: position.lineNumber,
-                        endLineNumber: position.lineNumber,
-                        startColumn: word.startColumn,
-                        endColumn: word.endColumn
-                    };
-
-                    const suggestions = [
-                        {
-                            label: 'function',
-                            kind: monaco.languages.CompletionItemKind.Function,
-                            insertText: 'function ${1:name}()\n\t$0\nend',
-                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                            range: range
-                        },
-                        {
-                            label: 'do',
-                            kind: monaco.languages.CompletionItemKind.Keyword,
-                            insertText: 'do\n\t$0\nend',
-                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                            range: range
-                        },
-                        {
-                            label: 'local function',
-                            kind: monaco.languages.CompletionItemKind.Function,
-                            insertText: 'local function ${1:name}()\n\t$0\nend',
-                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                            range: range
-                        },
-                        {
-                            label: 'if',
-                            kind: monaco.languages.CompletionItemKind.Keyword,
-                            insertText: 'if ${1:condition} then\n\t$0\nend',
-                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                            range: range
-                        },
-                        {
-                            label: 'while',
-                            kind: monaco.languages.CompletionItemKind.Keyword,
-                            insertText: 'while ${1:condition} do\n\t$0\nend',
-                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                            range: range
-                        },
-                        {
-                            label: 'repeat',
-                            kind: monaco.languages.CompletionItemKind.Keyword,
-                            insertText: 'repeat\n\t$0\nuntil ${1:condition}',
-                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                            range: range
-                        },
-                        {
-                            label: 'for',
-                            kind: monaco.languages.CompletionItemKind.Keyword,
-                            insertText: 'for ${1:var} = ${2:start}, ${3:end}, ${4:step} do\n\t$0\nend',
-                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                            range: range
-                        },
-                        {
-                            label: 'for in',
-                            kind: monaco.languages.CompletionItemKind.Keyword,
-                            insertText: 'for ${1:key}, ${2:value} in pairs(${3:table}) do\n\t$0\nend',
-                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                            range: range
-                        }
-                    ];
-
-                    const lineTextUntilPosition = model.getValueInRange({
-                        startLineNumber: position.lineNumber,
+            for (const keyword of luaKeywords) {
+                if (snippetLabels.has(keyword)) continue;
+                addSuggestion(keyword, kindFor('keyword'), {
+                    detail: 'Lua keyword',
+                    sortText: '2' + keyword
+                });
+            }
+            for (const constant of luaConstants) {
+                addSuggestion(constant, kindFor('constant'), {
+                    detail: 'Lua constant',
+                    sortText: '2' + constant
+                });
+            }
+            for (const snippet of completionSnippets) {
+                addSuggestion(snippet.label, kindFor(snippet.kind), {
+                    insertText: snippet.insertText,
+                    snippet: true,
+                    detail: snippet.detail,
+                    sortText: '3' + snippet.label
+                });
+            }
+            for (const [name, info] of autocompleteGlobals) {
+                const matchesPrefix = typedPrefix && name.toLowerCase().startsWith(typedPrefix);
+                addSuggestion(name, kindFor(info.kind), {
+                    detail: info.detail,
+                    documentation: info.doc,
+                    sortText: (matchesPrefix ? '0' : '1') + name.toLowerCase()
+                });
+            }
+            return { suggestions: suggestions };
+        }
+    });
+    monaco.languages.registerHoverProvider('lua', {
+        provideHover: function(model, position) {
+            const word = model.getWordAtPosition(position);
+            if (!word) return null;
+            const lineBefore = model.getValueInRange({
+                startLineNumber: position.lineNumber,
+                startColumn: 1,
+                endLineNumber: position.lineNumber,
+                endColumn: word.startColumn
+            });
+            let meta = null;
+            const enumMatch = lineBefore.match(/\bEnum\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*$/);
+            if (enumMatch) {
+                meta = autocompleteMeta['Enum.' + enumMatch[1] + '.' + word.word];
+            } else {
+                const chainExpression = expressionBeforeCursor(lineBefore);
+                let typeName = null;
+                if (chainExpression) {
+                    const source = model.getValueInRange({
+                        startLineNumber: 1,
                         startColumn: 1,
                         endLineNumber: position.lineNumber,
-                        endColumn: position.column
+                        endColumn: word.startColumn
                     });
+                    typeName = resolveExpressionType(chainExpression, model, source, 0, new Set());
+                }
+                if (typeName) {
+                    meta = autocompleteMeta[typeName + '.' + word.word];
+                } else if (!chainExpression) {
+                    const info = autocompleteGlobals.get(word.word);
+                    if (info && info.doc) meta = info;
+                }
+            }
+            if (!meta || !meta.doc) return null;
+            return {
+                range: new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn),
+                contents: [{ value: meta.doc }]
+            };
+        }
+    });
+    monaco.languages.setMonarchTokensProvider('lua', {
+        keywords: 'and break continue do else elseif end for function if in local not or repeat return then until while next'.split(' '),
+        constants: 'true false nil'.split(' '),
+        brackets: [
+            { token: 'delimiter.bracket', open: '{', close: '}' },
+            { token: 'delimiter.array', open: '[', close: ']' },
+            { token: 'delimiter.parenthesis', open: '(', close: ')' },
+        ],
+        globals: [
+            'print', 'error', 'warn', 'require', 'game', 'assert',
 
-                    const match = lineTextUntilPosition.match(/(\w+)\.(\w*)$/);
-                    if (match) {
-                        const className = match[1];
-                        const memberPrefix = match[2].toLowerCase();
-                        const members = autocompleteData[className] || [];
+            'rawset', 'rawget', 'rawequal',
 
-                        members.filter(member => memberPrefix === "" || member.toLowerCase().startsWith(memberPrefix))
-                            .forEach(member => {
-                                suggestions.push({
-                                    label: member,
-                                    kind: monaco.languages.CompletionItemKind.Method,
-                                    insertText: member,
-                                    range: range
-                                });
-                            });
-                    } else {
-                        const classPrefix = word.word.toLowerCase();
-                        Object.keys(autocompleteData).filter(name => name.toLowerCase().startsWith(classPrefix))
-                            .forEach(name => {
-                                suggestions.push({
-                                    label: name,
-                                    kind: monaco.languages.CompletionItemKind.Class,
-                                    insertText: name,
-                                    range: range
-                                });
-                            });
+            'getupvalue', 'debug.getupvalue',
+            'getconstant', 'debug.getconstant',
+            'setstack', 'debug.setstack',
+            'getproto', 'debug.getproto',
+            'getstack', 'debug.getstack',
+            'getfunctionname', 'debug.getfunctionname',
+            'profilebegin', 'debug.profilebegin',
+            'getprotos', 'debug.getprotos',
+            'traceback', 'debug.traceback',
+            'getconstants', 'debug.getconstants',
+            'getinfo', 'debug.getinfo',
+            'setupvalue', 'debug.setupvalue',
+            'setconstant', 'debug.setconstant',
+            'profileend', 'debug.profileend',
+            'getupvalues', 'debug.getupvalues',
+
+            'table',
+            'pack', 'table.pack',
+            'move', 'table.move',
+            'insert', 'table.insert',
+            'getn', 'table.getn',
+            'foreachi', 'table.foreachi',
+            'maxn', 'table.maxn',
+            'foreach', 'table.foreach',
+            'concat', 'table.concat',
+            'unpack', 'table.unpack',
+            'find', 'table.find',
+            'create', 'table.create',
+            'sort', 'table.sort',
+            'remove', 'table.remove',
+
+            'bit32',
+            'bit32.band',
+            'bit32.extract',
+            'bit32.bor',
+            'bit32.bnot',
+            'bit32.arshift',
+            'bit32.rshift',
+            'bit32.rrotate',
+            'bit32.replace',
+            'bit32.lshift',
+            'bit32.lrotate',
+            'bit32.btest',
+            'bit32.bxor',
+
+            'math',
+            'math.log',
+            'math.ldexp',
+            'math.rad',
+            'math.cosh',
+            'math.random',
+            'math.frexp',
+            'math.tanh',
+            'math.floor',
+            'math.max',
+            'math.sqrt',
+            'math.modf',
+            'math.huge',
+            'math.pow',
+            'math.atan',
+            'math.tan',
+            'math.cos',
+            'math.sign',
+            'math.clamp',
+            'math.log10',
+            'math.noise',
+            'math.acos',
+            'math.abs',
+            'math.pi',
+            'math.sinh',
+            'math.asin',
+            'math.min',
+            'math.deg',
+            'math.fmod',
+            'math.randomseed',
+            'math.atan2',
+            'math.ceil',
+            'math.sin',
+            'math.exp',
+
+            'string',
+            'string.sub',
+            'string.split',
+            'string.upper',
+            'string.len',
+            'string.find',
+            'string.match',
+            'string.char',
+            'string.rep',
+            'string.gmatch',
+            'string.reverse',
+            'string.byte',
+            'string.format',
+            'string.gsub',
+            'string.lower',
+            ...executorGlobalFunctions.map(entry => entry[0]),
+            'Drawing', 'MessageBox', 'Regex', 'WebSocket', 'websocket', 'http', 'base64', 'crypt',
+
+        ],
+        operators: [
+            '+', '-', '*', '/', '%', '^', '#', '=',
+            '..', '...', '+=', '-=', '*=', '/=', '..='
+        ],
+        special_operators: [
+            '==', '~=', '<=', '>=', '<', '>', '->'
+        ],
+
+        symbols: /[=><!~?:&|+\-*\/\^%\#\.]+/,
+        escapes: /\\(?:[abfnrtv\\"']|x[0-9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})/,
+        tokenizer: {
+            root: [
+                [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*[\.:][a-zA-Z_][a-zA-Z0-9_]*)(\<.+\>)(\())/, '', '@function_decl'],
+                [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*[\.:][a-zA-Z_][a-zA-Z0-9_]*\s*)(\())/, '', '@function_decl'],
+                [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*)(\<.+\>)(\())/, '', '@function_decl'],
+                [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*\s*)(\())/, '', '@function_decl'],
+                [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*\s*)(\())/, '', '@function_decl'],
+                [/(?=(function)(\())/, '', '@function_decl'],
+
+                [/(?<![^.]\.|:)\b(self)\b/, 'variable.language.self'],
+                [/(?<![^.]\.|:)\b(workspace|game|script|plugin|shared|_G|_VERSION|math\.(pi|huge))\b|(?<![.])\.{3}(?!\.)/, 'constant.language'],
+                [/(?<![^.]\.|:)\b(assert|collectgarbage|error|getfenv|getmetatable|ipairs|loadstring|next|pairs|pcall|print|rawequal|rawget|rawset|require|select|setfenv|setmetatable|tonumber|tostring|type|unpack|xpcall|typeof|wait|delay|settings|elapsedTime|tick|time|warn|spawn|newproxy|UserSettings)\b(?=\s*(?:[({\"']|\[\[))/, 'support.function'],
+                [/(?<![^.]\.|:)\b(coroutine\.(create|resume|running|status|wrap|yield|isyieldable)|string\.(byte|char|dump|find|format|gmatch|gsub|len|lower|match|rep|reverse|sub|upper|split|packsize|pack|unpack)|table\.(concat|insert|maxn|remove|sort|create|find|foreach|foreachi|getn|move|pack|unpack|clear)|math\.(abs|acos|asin|atan2?|ceil|cosh?|deg|exp|floor|fmod|frexp|ldexp|log|log10|max|min|modf|pow|rad|random|randomseed|tointeger|type|ult|noise|clamp|sign|sinh?|sqrt|tanh?|round)|io\.(close|flush|input|lines|open|output|popen|read|tmpfile|type|write)|os\.(clock|date|difftime|execute|exit|getenv|remove|rename|setlocale|time|tmpname)|package\.(cpath|loaded|loadlib|path|preload|seeall)|debug\.(debug|[gs]etfenv|[gs]ethook|getinfo|[gs]etlocal|[gs]etmetatable|getregistry|[gs]etupvalue|traceback|profileend|profilebegin)|utf8\.(char|codes|codepoint|len|offset|graphemes|charpattern|nfcnormalize|nfdnormalize)|bit32\.(arshift|band|bnot|bor|btest|bxor|extract|lrotate|lshift|replace|rrotate|rshift))\b(?=\s*(?:[({\"']|\[\[))/, 'support.function.library'],
+                [/\b(Axes|BrickColor|CFrame|Color3|ColorSequence|ColorSequenceKeypoint|DateTime|DockWidgetPluginGuiInfo|Faces|Instance|NumberRange|NumberSequence|NumberSequenceKeypoint|PathWaypoint|PhysicalProperties|Random|Ray|RaycastParams|Rect|Region3|Region3int16|TweenInfo|UDim|UDim2|Vector2|Vector2int16|Vector3|Vector3int16|Drawing|PD|task)\b/, 'support.type'],
+                [/\b(local)\b/, 'keyword.local'],
+                [/\b(and|break|continue|do|else|elseif|end|for|function|if|in|local|not|or|repeat|return|then|until|while|next)\b/, 'keyword'],
+
+                [/\b([a-zA-Z_][a-zA-Z0-9_]*)\b(?=\s*(?:[({\"']|\[\[))/, 'entity.name.function'],
+                [/\b([A-Z_][A-Z0-9_]*)\b/, 'variable.other.constant'],
+
+                [/(Enum)(\.)(\w*)(\.)(\w*)/, ['variable.other.enummember.lua', '', 'variable.other.enummember.lua', '', 'variable.other.enummember.lua']],
+                [/(Enum)(\.)(\w*)/, ['variable.other.enummember.lua', '', 'variable.other.enummember.lua']],
+
+                [/(?=\b(export|type)\b\s*[a-zA-Z_])/, '', '@type_decl'],
+
+                [/[a-zA-Z_]\w*/, {
+                    cases: {
+                        '@keywords': { token: 'keyword.$0' },
+                        '@constants': { token: 'constants.$0' },
+                        '@globals': { token: 'global' },
+                        '@default': 'identifier'
                     }
+                }],
 
-                    return { suggestions: suggestions };
-                }
-            });
-            monaco.languages.setMonarchTokensProvider('lua', {
-                keywords: 'and break continue do else elseif end for function if in local not or repeat return then until while next'.split(' '),
-                constants: 'true false nil'.split(' '),
-                brackets: [
-                    { token: 'delimiter.bracket', open: '{', close: '}' },
-                    { token: 'delimiter.array', open: '[', close: ']' },
-                    { token: 'delimiter.parenthesis', open: '(', close: ')' },
-                ],
-                globals: [
-                    'print', 'error', 'warn', 'require', 'game', 'assert',
+                { include: '@whitespace' },
 
-                    'rawset', 'rawget', 'rawequal',
-
-                    'getupvalue', 'debug.getupvalue',
-                    'getconstant', 'debug.getconstant',
-                    'setstack', 'debug.setstack',
-                    'getproto', 'debug.getproto',
-                    'getstack', 'debug.getstack',
-                    'getfunctionname', 'debug.getfunctionname',
-                    'profilebegin', 'debug.profilebegin',
-                    'getprotos', 'debug.getprotos',
-                    'traceback', 'debug.traceback',
-                    'getconstants', 'debug.getconstants',
-                    'getinfo', 'debug.getinfo',
-                    'setupvalue', 'debug.setupvalue',
-                    'setconstant', 'debug.setconstant',
-                    'profileend', 'debug.profileend',
-                    'getupvalues', 'debug.getupvalues',
-
-                    'table',
-                    'pack', 'table.pack',
-                    'move', 'table.move',
-                    'insert', 'table.insert',
-                    'getn', 'table.getn',
-                    'foreachi', 'table.foreachi',
-                    'maxn', 'table.maxn',
-                    'foreach', 'table.foreach',
-                    'concat', 'table.concat',
-                    'unpack', 'table.unpack',
-                    'find', 'table.find',
-                    'create', 'table.create',
-                    'sort', 'table.sort',
-                    'remove', 'table.remove',
-
-                    'bit32',
-                    'bit32.band',
-                    'bit32.extract',
-                    'bit32.bor',
-                    'bit32.bnot',
-                    'bit32.arshift',
-                    'bit32.rshift',
-                    'bit32.rrotate',
-                    'bit32.replace',
-                    'bit32.lshift',
-                    'bit32.lrotate',
-                    'bit32.btest',
-                    'bit32.bxor',
-
-                    'math',
-                    'math.log',
-                    'math.ldexp',
-                    'math.rad',
-                    'math.cosh',
-                    'math.random',
-                    'math.frexp',
-                    'math.tanh',
-                    'math.floor',
-                    'math.max',
-                    'math.sqrt',
-                    'math.modf',
-                    'math.huge',
-                    'math.pow',
-                    'math.atan',
-                    'math.tan',
-                    'math.cos',
-                    'math.sign',
-                    'math.clamp',
-                    'math.log10',
-                    'math.noise',
-                    'math.acos',
-                    'math.abs',
-                    'math.pi',
-                    'math.sinh',
-                    'math.asin',
-                    'math.min',
-                    'math.deg',
-                    'math.fmod',
-                    'math.randomseed',
-                    'math.atan2',
-                    'math.ceil',
-                    'math.sin',
-                    'math.exp',
-
-                    'string',
-                    'string.sub',
-                    'string.split',
-                    'string.upper',
-                    'string.len',
-                    'string.find',
-                    'string.match',
-                    'string.char',
-                    'string.rep',
-                    'string.gmatch',
-                    'string.reverse',
-                    'string.byte',
-                    'string.format',
-                    'string.gsub',
-                    'string.lower',
-
-                ],
-                operators: [
-                    '+', '-', '*', '/', '%', '^', '#', '=',
-                    '..', '...', '+=', '-=', '*=', '/=', '..='
-                ],
-                special_operators: [
-                    '==', '~=', '<=', '>=', '<', '>', '->'
-                ],
-
-                symbols: /[=><!~?:&|+\-*\/\^%\#\.]+/,
-                escapes: /\\(?:[abfnrtv\\"']|x[0-9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})/,
-                tokenizer: {
-                    root: [
-                        [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*[\.:][a-zA-Z_][a-zA-Z0-9_]*)(\<.+\>)(\())/, '', '@function_decl'],
-                        [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*[\.:][a-zA-Z_][a-zA-Z0-9_]*\s*)(\())/, '', '@function_decl'],
-                        [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*)(\<.+\>)(\())/, '', '@function_decl'],
-                        [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*\s*)(\())/, '', '@function_decl'],
-                        [/(?=(function)(\s+[a-zA-Z_][a-zA-Z0-9_]*\s*)(\())/, '', '@function_decl'],
-                        [/(?=(function)(\())/, '', '@function_decl'],
-
-                        [/(?<![^.]\.|:)\b(self)\b/, 'variable.language.self'],
-                        [/(?<![^.]\.|:)\b(workspace|game|script|plugin|shared|_G|_VERSION|math\.(pi|huge))\b|(?<![.])\.{3}(?!\.)/, 'constant.language'],
-                        [/(?<![^.]\.|:)\b(assert|collectgarbage|error|getfenv|getmetatable|ipairs|loadstring|next|pairs|pcall|print|rawequal|rawget|rawset|require|select|setfenv|setmetatable|tonumber|tostring|type|unpack|xpcall|typeof|wait|delay|settings|elapsedTime|tick|time|warn|spawn|newproxy|UserSettings)\b(?=\s*(?:[({\"']|\[\[))/, 'support.function'],
-                        [/(?<![^.]\.|:)\b(coroutine\.(create|resume|running|status|wrap|yield|isyieldable)|string\.(byte|char|dump|find|format|gmatch|gsub|len|lower|match|rep|reverse|sub|upper|split|packsize|pack|unpack)|table\.(concat|insert|maxn|remove|sort|create|find|foreach|foreachi|getn|move|pack|unpack|clear)|math\.(abs|acos|asin|atan2?|ceil|cosh?|deg|exp|floor|fmod|frexp|ldexp|log|log10|max|min|modf|pow|rad|random|randomseed|tointeger|type|ult|noise|clamp|sign|sinh?|sqrt|tanh?|round)|io\.(close|flush|input|lines|open|output|popen|read|tmpfile|type|write)|os\.(clock|date|difftime|execute|exit|getenv|remove|rename|setlocale|time|tmpname)|package\.(cpath|loaded|loadlib|path|preload|seeall)|debug\.(debug|[gs]etfenv|[gs]ethook|getinfo|[gs]etlocal|[gs]etmetatable|getregistry|[gs]etupvalue|traceback|profileend|profilebegin)|utf8\.(char|codes|codepoint|len|offset|graphemes|charpattern|nfcnormalize|nfdnormalize)|bit32\.(arshift|band|bnot|bor|btest|bxor|extract|lrotate|lshift|replace|rrotate|rshift))\b(?=\s*(?:[({\"']|\[\[))/, 'support.function.library'],
-                        [/\b(Axes|BrickColor|CFrame|Color3|ColorSequence|ColorSequenceKeypoint|DateTime|DockWidgetPluginGuiInfo|Faces|Instance|NumberRange|NumberSequence|NumberSequenceKeypoint|PathWaypoint|PhysicalProperties|Random|Ray|RaycastParams|Rect|Region3|Region3int16|TweenInfo|UDim|UDim2|Vector2|Vector2int16|Vector3|Vector3int16|Drawing|PD|task)\b/, 'support.type'],
-                        [/\b(local)\b/, 'keyword.local'],
-                        [/\b(and|break|continue|do|else|elseif|end|for|function|if|in|local|not|or|repeat|return|then|until|while|next)\b/, 'keyword'],
-
-                        [/\b([a-zA-Z_][a-zA-Z0-9_]*)\b(?=\s*(?:[({\"']|\[\[))/, 'entity.name.function'],
-                        [/\b([A-Z_][A-Z0-9_]*)\b/, 'variable.other.constant'],
-
-                        [/(Enum)(\.)(\w*)(\.)(\w*)/, ['variable.other.enummember.lua', '', 'variable.other.enummember.lua', '', 'variable.other.enummember.lua']],
-                        [/(Enum)(\.)(\w*)/, ['variable.other.enummember.lua', '', 'variable.other.enummember.lua']],
-
-                        [/(?=\b(export|type)\b\s*[a-zA-Z_])/, '', '@type_decl'],
-
-                        [/[a-zA-Z_]\w*/, {
-                            cases: {
-                                '@keywords': { token: 'keyword.$0' },
-                                '@constants': { token: 'constants.$0' },
-                                '@globals': { token: 'global' },
-                                '@default': 'identifier'
-                            }
-                        }],
-
-                        { include: '@whitespace' },
-
-                        [/(?=(\.+[a-zA-Z_][a-zA-Z0-9_]*))(?!(\.+[a-zA-Z_][a-zA-Z0-9_]*)\()/, '', '@index'],
+                [/(?=(\.+[a-zA-Z_][a-zA-Z0-9_]*))(?!(\.+[a-zA-Z_][a-zA-Z0-9_]*)\()/, '', '@index'],
 
 
-                        [/\[([=]*)\[/, 'delimiter.longstring', '@longstring.$1'],
-                        [/[{}()\[\]]/, '@brackets'],
-                        [/@symbols/, {
-                            cases: {
-                                '@operators': 'operator',
-                                '@special_operators': 'operator.special',
-                                '@default': ''
-                            }
-                        }],
-                        [/\d*\.\d+([eE][\-+]?\d+)?/, 'number.float'],
-                        [/0[xX][0-9a-fA-F_]*[0-9a-fA-F]/, 'number.hex'],
-                        [/0[bB][0-9a-fA-F_]*[0-9a-fA-F]/, 'number.binary'],
-                        [/\d+?/, 'number'],
-
-                        [/[;,.]/, 'delimiter'],
-
-                        [/"([^"\\]|\\.)*$/, 'string.invalid'],
-                        [/'([^'\\]|\\.)*$/, 'string.invalid'],
-                        [/"/, 'string.delimeter', '@string."'],
-                        [/'/, 'string.delimeter', '@string.\''],
-                    ],
-
-
-                    index: [
-                        [/\.[^a-zA-Z_]/, '', '@pop'],
-                        [/[a-zA-Z_][a-zA-Z0-9_]*/, 'variable.property', '@pop'],
-                    ],
-
-                    type_decl: [
-                        [/\s*export\s+/, 'keyword.control.export'],
-                        [/\s*type\s+/, 'storage.type'],
-                        [/\b[a-zA-Z_][a-zA-Z0-9_]*\b\s*/, 'entity.name.type.alias'],
-                        [/\</, 'punctuation.definition.typeparameters', '@type_group'],
-                        [/\s*=\s*{/, '@rematch', '@table_type_elements_popall'],
-                        [/./, '', '@pop'],
-                    ],
-                    table_type_elements_popall: [
-                        [/(\s*=\s*)({)/, ['keyword.operator', 'punctuation.definition.block']],
-
-                        [/"([^"\\]|\\.)*$/, 'string.invalid'],
-                        [/'([^'\\]|\\.)*$/, 'string.invalid'],
-                        [/"/, 'string.delimeter', '@string."'],
-                        [/'/, 'string.delimeter', '@string.\''],
-
-                        [/[\[\]]/, 'punctuation.definition.block'],
-                        [/[a-zA-Z_][a-zA-Z0-9_]*/, 'variable.object.property'],
-                        [/{/, 'punctuation.definition.block', '@table_type_elements'],
-
-                        [/: |\?: /, 'keyword.operator.typedef.annotation', '@type_name'],
-                        [/[,\;]/, 'punctuation.separator.table'],
-
-                        [/}/, 'punctuation.definition.block', '@popall'],
-                        { include: '@whitespace' },
-                    ],
-                    table_type_elements: [
-                        [/"([^"\\]|\\.)*$/, 'string.invalid'],
-                        [/'([^'\\]|\\.)*$/, 'string.invalid'],
-                        [/"/, 'string.delimeter', '@string."'],
-                        [/'/, 'string.delimeter', '@string.\''],
-
-                        [/[\[\]]/, 'punctuation.definition.block'],
-                        [/[a-zA-Z_][a-zA-Z0-9_]*/, 'variable.object.property'],
-                        [/[\<\>]/, 'punctuation.definition.typeparameters'],
-                        [/{/, 'punctuation.definition.block', '@table_type_elements'],
-
-                        [/: |\?: /, 'keyword.operator.typedef.annotation', '@type_name'],
-                        [/[,\;]/, 'punctuation.separator.table'],
-
-                        [/}/, 'punctuation.definition.block', '@pop'],
-                        { include: '@whitespace' },
-                    ],
-
-
-                    function_decl: [
-                        [/function/, 'keyword.control'],
-                        [/(\s+[a-zA-Z_][a-zA-Z0-9_]*)([\.:])([a-zA-Z_][a-zA-Z0-9_]*\s*)/, ['entity.name.function', 'punctuation.separator.parameter', 'entity.name.function']],
-                        [/\s+[a-zA-Z_][a-zA-Z0-9_]*\s*/, 'entity.name.function'],
-                        [/\</, 'punctuation.definition.typeparameters', '@type_group'],
-                        [/\(/, 'punctuation.definition.parameters', '@function_params'],
-                        [/\)/, 'punctuation.definition.parameters', '@pop'],
-                    ],
-                    type_operators: [
-                        [/(\~|\-\>)/, 'operator.type'],
-                        [/[&|?]/, 'punctuation.definition.parameters'],
-                        [/\.\.\./, 'variable.parameter.variadic'],
-                    ],
-                    type_group: [
-                        [/[([]/, 'punctuation.definition.parameters', '@type_group'],
-                        [/[{]/, 'punctuation.definition.block', '@table_type_elements'],
-                        [/[\<]/, 'punctuation.definition.typeparameters', '@type_group'],
-                        [/[a-zA-Z_][a-zA-Z0-9_]*/, 'support.type'],
-                        { include: '@type_operators' },
-                        [/,/, 'punctuation'],
-                        [/[>]/, 'punctuation.definition.typeparameters', '@pop'],
-                        [/[)\]}]/, 'punctuation.definition.parameters', '@pop'],
-                    ],
-                    type_name: [
-                        [/\[,/, 'punctuation.definition.parameters', '@pop'],
-                        [/(\(|\[[^\,])/, 'punctuation.definition.parameters', '@type_group'],
-                        [/[{]/, 'punctuation.definition.block', '@table_type_elements'],
-                        [/[a-zA-Z_][a-zA-Z0-9_]*/, 'support.type'],
-                        [/[\<\>]/, 'punctuation.definition.typeparameters'],
-                        { include: '@type_operators' },
-                        [/(?=[)\]},;])/, 'punctuation.definition.parameters', '@pop'],
-                    ],
-                    function_params: [
-                        [/[([\]]/, 'punctuation.definition.parameters'],
-                        [/\.\.\./, 'variable.parameter.variadic'],
-                        [/[a-zA-Z_][a-zA-Z0-9_]*/, 'variable.parameter.function'],
-                        [/: |\?: /, 'keyword.operator.type.annotation', '@type_name'],
-                        [/,/, 'punctuation.separator.arguments'],
-                        [/(?=\))/, '', '@pop'],
-                    ],
-
-                    whitespace: [
-                        [/[ \t\r\n]+/, ''],
-                        [/--\[([=]*)\[/, 'comment', '@comment.$1'],
-                        [/--.*$/, 'comment'],
-                    ],
-                    comment: [
-                        [/(?=(\@\w+)((\[\w+\])?\s*)[\{])/, '', '@comment_highlight'],
-                        [/(\@)(\w+\s*)/, ['operator', 'comment.highlight.descriptor']],
-                        [/\t+\# \w.+/, 'comment.highlight.title'],
-                        [/\]([=]*)\]/, {
-                            cases: {
-                                '$1==$S2': { token: 'comment', next: '@pop' },
-                                '@default': 'comment'
-                            }
-                        }],
-                        [/./, 'comment'],
-                    ],
-                    comment_highlight: [
-                        [/(\@)(\w+\s*)/, ['operator', 'comment.highlight.descriptor']],
-                        [/(\[)(\w+)(\]\s*)/, ['comment.delimiter.modifier', 'comment.highlight.modifier', 'comment.delimiter.modifier']],
-                        [/\{/, 'punctuation.definition.parameters', '@type_group'],
-                        [/(([^\t]| )[a-z][a-zA-Z0-9_]*)/, 'comment.highlight.name', '@pop'],
-                        [/./, '@rematch', '@pop'],
-                    ],
-                    longstring: [
-                        [/[^\]]+/, 'longstring'],
-                        [/\]([=]*)\]/, {
-                            cases: {
-                                '$1==$S2': { token: 'delimiter.longstring', next: '@pop' },
-                                '@default': 'delimiter.longstring'
-                            }
-                        }],
-                        [/./, 'longstring']
-                    ],
-                    string: [
-                        [/[^\\"']+/, 'string'],
-                        [/@escapes/, 'string.escape'],
-                        [/\\./, 'string.escape.invalid'],
-                        [/["']/, {
-                            cases: {
-                                '$#==$S2': { token: 'string.delimeter', next: '@pop' },
-                                '@default': 'string'
-                            }
-                        }]
-                    ],
-                }
-            });
-
-            monaco.languages.setLanguageConfiguration('lua', {
-                comments: {
-                    lineComment: '--',
-                    blockComment: ['--[[', ']]']
-                },
-                brackets: [
-                    ['{', '}'],
-                    ['[', ']'],
-                    ['(', ')']
-                ],
-                autoClosingPairs: [
-                    { open: '(', close: ')' },
-                    { open: '[', close: ']' },
-                    { open: '{', close: '}' },
-                    { open: '"', close: '"', notIn: ['string'] },
-                    { open: "'", close: "'", notIn: ['string'] },
-                    { open: 'function', close: 'end' },
-                    { open: 'do', close: 'end' },
-                    { open: 'if', close: 'end' },
-                    { open: 'repeat', close: 'until' }
-                ],
-                surroundingPairs: [
-                    { open: '{', close: '}' },
-                    { open: '[', close: ']' },
-                    { open: '(', close: ')' },
-                    { open: '"', close: '"' },
-                    { open: '\'', close: '\'' }
-                ],
-                folding: {
-                    markers: {
-                        start: new RegExp("^\\s*//\\s*(?:(?:#?region\\b)|(?:<editor-fold\\b))"),
-                        end: new RegExp("^\\s*//\\s*(?:(?:#?endregion\\b)|(?:</editor-fold>))")
+                [/\[([=]*)\[/, 'delimiter.longstring', '@longstring.$1'],
+                [/[{}()\[\]]/, '@brackets'],
+                [/@symbols/, {
+                    cases: {
+                        '@operators': 'operator',
+                        '@special_operators': 'operator.special',
+                        '@default': ''
                     }
-                }
-            });
-            newTabButton.addEventListener('click', () => createTab());
-            resolveEditorReady();
-        });
+                }],
+                [/\d*\.\d+([eE][\-+]?\d+)?/, 'number.float'],
+                [/0[xX][0-9a-fA-F_]*[0-9a-fA-F]/, 'number.hex'],
+                [/0[bB][0-9a-fA-F_]*[0-9a-fA-F]/, 'number.binary'],
+                [/\d+?/, 'number'],
+
+                [/[;,.]/, 'delimiter'],
+
+                [/"([^"\\]|\\.)*$/, 'string.invalid'],
+                [/'([^'\\]|\\.)*$/, 'string.invalid'],
+                [/"/, 'string.delimeter', '@string."'],
+                [/'/, 'string.delimeter', '@string.\''],
+            ],
+
+
+            index: [
+                [/\.[^a-zA-Z_]/, '', '@pop'],
+                [/[a-zA-Z_][a-zA-Z0-9_]*/, 'variable.property', '@pop'],
+            ],
+
+            type_decl: [
+                [/\s*export\s+/, 'keyword.control.export'],
+                [/\s*type\s+/, 'storage.type'],
+                [/\b[a-zA-Z_][a-zA-Z0-9_]*\b\s*/, 'entity.name.type.alias'],
+                [/\</, 'punctuation.definition.typeparameters', '@type_group'],
+                [/\s*=\s*{/, '@rematch', '@table_type_elements_popall'],
+                [/./, '', '@pop'],
+            ],
+            table_type_elements_popall: [
+                [/(\s*=\s*)({)/, ['keyword.operator', 'punctuation.definition.block']],
+
+                [/"([^"\\]|\\.)*$/, 'string.invalid'],
+                [/'([^'\\]|\\.)*$/, 'string.invalid'],
+                [/"/, 'string.delimeter', '@string."'],
+                [/'/, 'string.delimeter', '@string.\''],
+
+                [/[\[\]]/, 'punctuation.definition.block'],
+                [/[a-zA-Z_][a-zA-Z0-9_]*/, 'variable.object.property'],
+                [/{/, 'punctuation.definition.block', '@table_type_elements'],
+
+                [/: |\?: /, 'keyword.operator.typedef.annotation', '@type_name'],
+                [/[,\;]/, 'punctuation.separator.table'],
+
+                [/}/, 'punctuation.definition.block', '@popall'],
+                { include: '@whitespace' },
+            ],
+            table_type_elements: [
+                [/"([^"\\]|\\.)*$/, 'string.invalid'],
+                [/'([^'\\]|\\.)*$/, 'string.invalid'],
+                [/"/, 'string.delimeter', '@string."'],
+                [/'/, 'string.delimeter', '@string.\''],
+
+                [/[\[\]]/, 'punctuation.definition.block'],
+                [/[a-zA-Z_][a-zA-Z0-9_]*/, 'variable.object.property'],
+                [/[\<\>]/, 'punctuation.definition.typeparameters'],
+                [/{/, 'punctuation.definition.block', '@table_type_elements'],
+
+                [/: |\?: /, 'keyword.operator.typedef.annotation', '@type_name'],
+                [/[,\;]/, 'punctuation.separator.table'],
+
+                [/}/, 'punctuation.definition.block', '@pop'],
+                { include: '@whitespace' },
+            ],
+
+
+            function_decl: [
+                [/function/, 'keyword.control'],
+                [/(\s+[a-zA-Z_][a-zA-Z0-9_]*)([\.:])([a-zA-Z_][a-zA-Z0-9_]*\s*)/, ['entity.name.function', 'punctuation.separator.parameter', 'entity.name.function']],
+                [/\s+[a-zA-Z_][a-zA-Z0-9_]*\s*/, 'entity.name.function'],
+                [/\</, 'punctuation.definition.typeparameters', '@type_group'],
+                [/\(/, 'punctuation.definition.parameters', '@function_params'],
+                [/\)/, 'punctuation.definition.parameters', '@pop'],
+            ],
+            type_operators: [
+                [/(\~|\-\>)/, 'operator.type'],
+                [/[&|?]/, 'punctuation.definition.parameters'],
+                [/\.\.\./, 'variable.parameter.variadic'],
+            ],
+            type_group: [
+                [/[([]/, 'punctuation.definition.parameters', '@type_group'],
+                [/[{]/, 'punctuation.definition.block', '@table_type_elements'],
+                [/[\<]/, 'punctuation.definition.typeparameters', '@type_group'],
+                [/[a-zA-Z_][a-zA-Z0-9_]*/, 'support.type'],
+                { include: '@type_operators' },
+                [/,/, 'punctuation'],
+                [/[>]/, 'punctuation.definition.typeparameters', '@pop'],
+                [/[)\]}]/, 'punctuation.definition.parameters', '@pop'],
+            ],
+            type_name: [
+                [/\[,/, 'punctuation.definition.parameters', '@pop'],
+                [/(\(|\[[^\,])/, 'punctuation.definition.parameters', '@type_group'],
+                [/[{]/, 'punctuation.definition.block', '@table_type_elements'],
+                [/[a-zA-Z_][a-zA-Z0-9_]*/, 'support.type'],
+                [/[\<\>]/, 'punctuation.definition.typeparameters'],
+                { include: '@type_operators' },
+                [/(?=[)\]},;])/, 'punctuation.definition.parameters', '@pop'],
+            ],
+            function_params: [
+                [/[([\]]/, 'punctuation.definition.parameters'],
+                [/\.\.\./, 'variable.parameter.variadic'],
+                [/[a-zA-Z_][a-zA-Z0-9_]*/, 'variable.parameter.function'],
+                [/: |\?: /, 'keyword.operator.type.annotation', '@type_name'],
+                [/,/, 'punctuation.separator.arguments'],
+                [/(?=\))/, '', '@pop'],
+            ],
+
+            whitespace: [
+                [/[ \t\r\n]+/, ''],
+                [/--\[([=]*)\[/, 'comment', '@comment.$1'],
+                [/--.*$/, 'comment'],
+            ],
+            comment: [
+                [/(?=(\@\w+)((\[\w+\])?\s*)[\{])/, '', '@comment_highlight'],
+                [/(\@)(\w+\s*)/, ['operator', 'comment.highlight.descriptor']],
+                [/\t+\# \w.+/, 'comment.highlight.title'],
+                [/\]([=]*)\]/, {
+                    cases: {
+                        '$1==$S2': { token: 'comment', next: '@pop' },
+                        '@default': 'comment'
+                    }
+                }],
+                [/./, 'comment'],
+            ],
+            comment_highlight: [
+                [/(\@)(\w+\s*)/, ['operator', 'comment.highlight.descriptor']],
+                [/(\[)(\w+)(\]\s*)/, ['comment.delimiter.modifier', 'comment.highlight.modifier', 'comment.delimiter.modifier']],
+                [/\{/, 'punctuation.definition.parameters', '@type_group'],
+                [/(([^\t]| )[a-z][a-zA-Z0-9_]*)/, 'comment.highlight.name', '@pop'],
+                [/./, '@rematch', '@pop'],
+            ],
+            longstring: [
+                [/[^\]]+/, 'longstring'],
+                [/\]([=]*)\]/, {
+                    cases: {
+                        '$1==$S2': { token: 'delimiter.longstring', next: '@pop' },
+                        '@default': 'delimiter.longstring'
+                    }
+                }],
+                [/./, 'longstring']
+            ],
+            string: [
+                [/[^\\"']+/, 'string'],
+                [/@escapes/, 'string.escape'],
+                [/\\./, 'string.escape.invalid'],
+                [/["']/, {
+                    cases: {
+                        '$#==$S2': { token: 'string.delimeter', next: '@pop' },
+                        '@default': 'string'
+                    }
+                }]
+            ],
+        }
+    });
+
+    monaco.languages.setLanguageConfiguration('lua', {
+        comments: {
+            lineComment: '--',
+            blockComment: ['--[[', ']]']
+        },
+        brackets: [
+            ['{', '}'],
+            ['[', ']'],
+            ['(', ')']
+        ],
+        autoClosingPairs: [
+            { open: '(', close: ')' },
+            { open: '[', close: ']' },
+            { open: '{', close: '}' },
+            { open: '"', close: '"', notIn: ['string'] },
+            { open: "'", close: "'", notIn: ['string'] },
+            { open: 'function', close: 'end' },
+            { open: 'do', close: 'end' },
+            { open: 'if', close: 'end' },
+            { open: 'repeat', close: 'until' }
+        ],
+        surroundingPairs: [
+            { open: '{', close: '}' },
+            { open: '[', close: ']' },
+            { open: '(', close: ')' },
+            { open: '"', close: '"' },
+            { open: '\'', close: '\'' }
+        ],
+        folding: {
+            markers: {
+                start: new RegExp("^\\s*//\\s*(?:(?:#?region\\b)|(?:<editor-fold\\b))"),
+                end: new RegExp("^\\s*//\\s*(?:(?:#?endregion\\b)|(?:</editor-fold>))")
+            }
+        }
+    });
+    newTabButton.addEventListener('click', () => createTab());
+    resolveEditorReady();
+});
 
 
         function markTabsDirty() {
@@ -4973,10 +6487,33 @@ content=r"""
                     smoothScrolling: true,
                     cursorBlinking: "smooth",
                     cursorSmoothCaretAnimation: true,
+                    dimension: { width: editorContainer.clientWidth, height: editorContainer.clientHeight },
+                    scrollBeyondLastLine: true,
+                    hideCursorInOverviewRuler: true,
+                    overviewRulerBorder: false,
+                    overviewRulerLanes: 0,
+                    scrollBeyondLastColumn: 0,
+                    scrollbar: {
+                        vertical: 'hidden',
+                        horizontal: 'hidden',
+                        verticalScrollbarSize: 0,
+                        horizontalScrollbarSize: 0,
+                        verticalSliderSize: 0,
+                        horizontalSliderSize: 0,
+                        useShadows: false,
+                        alwaysConsumeMouseWheel: false
+                    },
                     padding: { top: 10, bottom: 10 },
-                    minimap: { enabled: true }
+                    minimap: { enabled: true, showSlider: 'always' },
+                    quickSuggestions: editorSuggestionsEnabled,
+                    suggestOnTriggerCharacters: editorSuggestionsEnabled,
+                    wordBasedSuggestions: editorSuggestionsEnabled,
+                    acceptSuggestionOnEnter: editorSuggestionsEnabled ? 'on' : 'off',
+                    tabCompletion: editorSuggestionsEnabled ? 'on' : 'off',
+                    snippetSuggestions: 'top'
                 });
                 registerEditorActions(sharedEditor);
+                keepSuggestionDetailsAligned(sharedEditor);
             }
             const model = monaco.editor.createModel(
                 typeof fileContent === 'string' ? fileContent : `print("BetterIncognito-V3 On Top!")`,
@@ -5535,6 +7072,102 @@ content=r"""
                 if (!document.querySelector(`.${root}-files .file-name-input`)) refreshFileSource(root);
             }
         }
+
+function keepSuggestionDetailsAligned(editor) {
+    const root = editor.getContainerDomNode();
+    if (!root) return;
+    let frame = 0;
+    const guardWheel = (node) => {
+        if (!node || node.dataset.suggestionWheelGuarded === 'true') return;
+        node.dataset.suggestionWheelGuarded = 'true';
+        node.addEventListener('wheel', (event) => {
+            event.stopPropagation();
+            event.preventDefault();
+        }, { passive: false });
+    };
+    const guardWidgets = () => {
+        for (const selector of ['.suggest-widget', '.suggest-details-container']) {
+            for (const node of root.querySelectorAll(selector)) guardWheel(node);
+        }
+    };
+    const fixedContainingBlock = (element) => {
+        for (let node = element.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            const contain = style.contain || '';
+            const willChange = style.willChange || '';
+            if (style.transform !== 'none' || style.perspective !== 'none' || style.filter !== 'none' ||
+                style.backdropFilter !== 'none' || style.contentVisibility === 'auto' || style.contentVisibility === 'hidden' ||
+                /(^|\s)(layout|paint|strict|content)(\s|$)/.test(contain) ||
+                /(transform|perspective|filter|backdrop-filter|contain)/.test(willChange)) {
+                return node;
+            }
+        }
+        return null;
+    };
+    const align = () => {
+        frame = 0;
+        const widget = root.querySelector('.suggest-widget');
+        const container = root.querySelector('.suggest-details-container');
+        const details = container ? container.querySelector('.suggest-details') : null;
+        if (!widget || !container || !details || details.classList.contains('no-docs')) return;
+        const widgetBox = widget.getBoundingClientRect();
+        const detailsBox = container.getBoundingClientRect();
+        if (widgetBox.width <= 0 || widgetBox.height <= 0 || detailsBox.width <= 0 || detailsBox.height <= 0) return;
+        const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+        const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+        const gap = 6;
+        const edge = 8;
+        const preferredWidth = 330;
+        const rightSpace = viewportWidth - widgetBox.right - gap - edge;
+        const leftSpace = widgetBox.left - gap - edge;
+        let left;
+        let width;
+        if (rightSpace >= preferredWidth) {
+            left = widgetBox.right + gap;
+            width = preferredWidth;
+        } else if (leftSpace >= preferredWidth) {
+            width = preferredWidth;
+            left = widgetBox.left - gap - width;
+        } else if (rightSpace >= leftSpace) {
+            width = Math.max(160, Math.min(preferredWidth, rightSpace));
+            left = widgetBox.right + gap;
+        } else {
+            width = Math.max(160, Math.min(preferredWidth, leftSpace));
+            left = widgetBox.left - gap - width;
+        }
+        const viewportLeft = Math.max(edge, Math.min(left, viewportWidth - edge - width));
+        const viewportTop = Math.max(edge, Math.min(widgetBox.top, viewportHeight - edge - detailsBox.height));
+        const block = fixedContainingBlock(container);
+        let originLeft = 0;
+        let originTop = 0;
+        if (block) {
+            const blockBox = block.getBoundingClientRect();
+            originLeft = blockBox.left + block.clientLeft;
+            originTop = blockBox.top + block.clientTop;
+        }
+        const next = {
+            left: Math.round(viewportLeft - originLeft) + 'px',
+            top: Math.round(viewportTop - originTop) + 'px',
+            width: Math.round(width) + 'px'
+        };
+        for (const [property, value] of Object.entries(next)) {
+            if (container.style.getPropertyValue(property) !== value || container.style.getPropertyPriority(property) !== 'important') {
+                container.style.setProperty(property, value, 'important');
+            }
+        }
+    };
+    const schedule = () => {
+        guardWidgets();
+        if (frame) return;
+        frame = requestAnimationFrame(align);
+    };
+    const observer = new MutationObserver(schedule);
+    observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] });
+    guardWidgets();
+    window.addEventListener('resize', schedule);
+    editor.onDidScrollChange(schedule);
+    editor.onDidLayoutChange(schedule);
+}
 
         function registerEditorActions(editor) {
             editor.addAction({
@@ -6618,23 +8251,13 @@ content=r"""
             });
             
             setTimeout(() => pywebview.api.FetchIDEData().then((data) => {
-                const apiData = JSON.parse(data);
-
-                Object.keys(apiData).forEach(key => {
-                    const match = key.match(/@roblox\/(globaltype|global)\/([^\.]+)/);
-                    if (match) {
-                        const type = match[1];
-                        const className = match[2];
-                        if (!autocompleteData[className]) {
-                            autocompleteData[className] = [];
-                        }
-                        if (type === 'global') {
-
-                            const members = apiData[key].keys || {};
-                            autocompleteData[className].push(...Object.keys(members));
-                        }
-                    }
-                });
+                try {
+                    loadAutocompleteData(JSON.parse(data));
+                } catch (error) {
+                    console.error('Error parsing IDE data:', error);
+                }
+            }).catch((error) => {
+                console.error('Error loading IDE data:', error);
             }), 1500);
 
             
@@ -6868,13 +8491,14 @@ content=r"""
             refreshSeason();
             const skipUrls = [
                 'https://fonts.googleapis.com/css',
-                'https://cdnjs.cloudflare.com'
+                'https://cdnjs.cloudflare.com',
+                '/monaco/'
             ];
 
             for (let i = 0; i < document.styleSheets.length; i++) {
                 const sheet = document.styleSheets[i];
 
-                if (skipUrls.some(url => sheet.href && sheet.href.startsWith(url))) {
+                if (sheet.href && skipUrls.some(url => sheet.href.startsWith(url) || sheet.href.includes(url))) {
                     console.log("Skipping:", sheet.href);
                     continue;
                 }
@@ -6952,13 +8576,20 @@ content=r"""
         quickBlur.addEventListener('click', toggleScriptBlur);
 
         function applyEditorSetting(key, enabled) {
+            if (key === 'luaSuggestions') editorSuggestionsEnabled = enabled;
             if (!sharedEditor) return;
             switch (key) {
                 case 'luaSuggestions':
-                    sharedEditor.updateOptions({ quickSuggestions: enabled, suggestOnTriggerCharacters: enabled });
+                    sharedEditor.updateOptions({
+                        quickSuggestions: enabled,
+                        suggestOnTriggerCharacters: enabled,
+                        wordBasedSuggestions: enabled,
+                        acceptSuggestionOnEnter: enabled ? 'on' : 'off',
+                        tabCompletion: enabled ? 'on' : 'off'
+                    });
                     break;
                 case 'minimap':
-                    sharedEditor.updateOptions({ minimap: { enabled } });
+                    sharedEditor.updateOptions({ minimap: { enabled, showSlider: 'always' } });
                     break;
                 case 'smoothCursor':
                     sharedEditor.updateOptions({ cursorSmoothCaretAnimation: enabled });

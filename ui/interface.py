@@ -21,6 +21,7 @@ import shutil
 import urllib.parse
 import urllib.request
 import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import deque
 
 import webview
@@ -39,6 +40,54 @@ scripts_path = paths.scriptsdir()
 workspace_path = paths.workspacedir()
 save_path = os.path.join(paths.appdatadir(), "save.json")
 bindir = os.path.join(basedir, "bin")
+
+
+class _UIRequestHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format, *args):
+        pass
+
+    def do_GET(self):
+        path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+        if path in ("", "/", "/index.html"):
+            body = self.server.rendered_html
+            content_type = "text/html; charset=utf-8"
+            cache = "no-store"
+        elif path.startswith("/monaco/"):
+            relative = path[len("/monaco/"):]
+            if not relative or relative.startswith("/") or "\\" in relative or "\x00" in relative:
+                self.send_error(404)
+                return
+            root = os.path.realpath(self.server.monaco_root)
+            target = os.path.realpath(os.path.join(root, *relative.split("/")))
+            try:
+                inside = os.path.commonpath([root, target]) == root
+            except ValueError:
+                inside = False
+            if not inside or not os.path.isfile(target):
+                self.send_error(404)
+                return
+            with open(target, "rb") as handle:
+                body = handle.read()
+            extension = os.path.splitext(target)[1].lower()
+            content_type = {
+                ".js": "application/javascript; charset=utf-8",
+                ".css": "text/css; charset=utf-8",
+                ".json": "application/json",
+                ".ttf": "font/ttf",
+                ".svg": "image/svg+xml",
+            }.get(extension, "application/octet-stream")
+            cache = "public, max-age=3600"
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        self.wfile.write(body)
 
 def _sync_maximized(window, maximized):
     window.evaluate_js(f"window.setWindowMaximized?.({json.dumps(maximized)})")
@@ -490,7 +539,7 @@ class BetterIncognitoInterfaceAPI:
         return "3"
 
     def FetchIDEData(self):
-        path = os.path.join(bindir, 'api-docs.json')
+        path = os.path.join(basedir, 'ui', 'api-docs.json')
         if not os.path.isfile(path):
             return "{}"
         with open(path, 'r', encoding='utf-8') as file:
@@ -1352,9 +1401,17 @@ class BetterIncognitoInterface:
     def __init__(self):
         self.interface_api = BetterIncognitoInterfaceAPI()
         BetterIncognitoInterface.instance = self
+        rendered = self.interface_api._layout_html(html_ui).replace("/*saved-theme*/{}", json.dumps(self.interface_api._theme["colors"]))
+        self._ui_server = ThreadingHTTPServer(("127.0.0.1", 0), _UIRequestHandler)
+        self._ui_server.daemon_threads = True
+        self._ui_server.rendered_html = rendered.encode("utf-8")
+        self._ui_server.monaco_root = os.path.join(basedir, "ui", "monaco")
+        self._ui_thread = threading.Thread(target=self._ui_server.serve_forever, daemon=True)
+        self._ui_thread.start()
+        ui_url = "http://127.0.0.1:%d/index.html" % self._ui_server.server_address[1]
         self.main_window = webview.create_window(
             'BetterIncognito V3',
-            html=self.interface_api._layout_html(html_ui).replace("/*saved-theme*/{}", json.dumps(self.interface_api._theme["colors"])),
+            url=ui_url,
             height=525, width=980,
             background_color='#242424',
             on_top=False, frameless=True,
@@ -1370,9 +1427,23 @@ class BetterIncognitoInterface:
         self.main_window.events.loaded += self.interface_api.consoleLoaded
         self.main_window.events.closed += self.interface_api.stopConsole
         self.main_window.events.closed += self.interface_api.stopFileWatcher
+        self.main_window.events.closed += self._stop_ui_server
 
         EventManager.subscribe('error_message', lambda data: self.interface_api.messageHandler(data))
         EventManager.subscribe("notification", lambda data: self.interface_api.Notify(data.get("type", "info"), data.get("message", "")))
+
+    def _stop_ui_server(self):
+        server = getattr(self, "_ui_server", None)
+        if server is None:
+            return
+        self._ui_server = None
+        def close():
+            try:
+                server.shutdown()
+                server.server_close()
+            except Exception:
+                pass
+        threading.Thread(target=close, daemon=True).start()
 
     def start(self):
         if sys.platform == "win32":

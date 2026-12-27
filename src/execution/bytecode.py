@@ -1,13 +1,24 @@
 import hashlib
 import os
+import re
 import subprocess
 import tempfile
+import threading
 
 sizethreshold = 512
 padguard = "__bi_bytecode_pad_guard"
 
 marker = bytes.fromhex("527a104a5b3209e0")
 error = ""
+_state = threading.local()
+
+
+def seterror(message, wrapped=False, source=None):
+    global error
+    error = message
+    _state.error = message
+    _state.wrapped = wrapped
+    _state.source = source
 
 def compilerpath():
     override = os.environ.get("BI_LUAU_COMPILE", "")
@@ -34,7 +45,7 @@ def runcompiler(payload, debuglevel, optimizationlevel):
         except OSError:
             pass
     if not (os.path.isfile(compiler) and os.access(compiler, os.X_OK)):
-        error = "luau compiler is missing at " + compiler
+        seterror("luau compiler is missing at " + compiler)
         return b""
     handle = tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8")
     path = handle.name
@@ -53,7 +64,7 @@ def runcompiler(payload, debuglevel, optimizationlevel):
             capture_output=True,
         )
     except OSError as problem:
-        error = str(problem)
+        seterror(str(problem))
         return b""
     finally:
         try:
@@ -61,9 +72,9 @@ def runcompiler(payload, debuglevel, optimizationlevel):
         except OSError:
             pass
     if result.returncode != 0 or not result.stdout:
-        error = result.stderr.decode("utf-8", "replace").strip() or "luau compilation failed"
+        seterror(result.stderr.decode("utf-8", "replace").strip() or "luau compilation failed")
         return b""
-    error = ""
+    seterror("")
     return result.stdout
 
 def compile(source, debuglevel=0, optimizationlevel=1):
@@ -81,10 +92,10 @@ def compile(source, debuglevel=0, optimizationlevel=1):
         attempt = runcompiler(padded, debuglevel, optimizationlevel)
         if attempt and len(attempt) >= sizethreshold:
             return attempt
-    error = "could not pad bytecode above size threshold"
+    seterror("could not pad bytecode above size threshold")
     return b""
 
-def wrapsource(source):
+def wrapheader(source):
     source = source.removeprefix("\ufeff")
     lines = source.splitlines(keepends=True)
     header = []
@@ -95,10 +106,65 @@ def wrapsource(source):
             break
         header.append(line)
         index += 1
+    return header, lines[index:]
+
+
+def wrapsource(source):
+    header, body = wrapheader(source)
     prefix = "".join(header)
     if prefix and not prefix.endswith(("\n", "\r")):
         prefix += "\n"
-    return prefix + "return function(...)\n" + "".join(lines[index:]) + "\nend"
+    return prefix + "return function(...)\n" + "".join(body) + "\nend"
+
+
+def compilewrapped(source, debuglevel=0, optimizationlevel=1):
+    raw = compile(wrapsource(source), debuglevel, optimizationlevel)
+    if raw:
+        return raw
+    wrappererror = lasterror()
+    fallback = compile(source, debuglevel, optimizationlevel)
+    if not fallback:
+        return b""
+    seterror(wrappererror, True, source)
+    return b""
+
+
+def formaterror(chunkname="", fallback=""):
+    source = getattr(_state, "source", None) if getattr(_state, "wrapped", False) else None
+    return formatdiagnostic(lasterror(), chunkname, fallback, source)
+
+
+def formatdiagnostic(message, chunkname="", fallback="", source=None):
+    text = (message or "").replace("\x00", "").strip()
+    if not text:
+        text = "luau compilation failed"
+    name = chunkname[1:] if chunkname.startswith("=") else chunkname
+    if not name:
+        name = fallback or ""
+    match = None
+    detail = None
+    line = None
+    lua_match = re.match(r"^(?:.*?)\((\d+),(\d+)\):\s*(.*)$", text, re.S)
+    win_match = re.match(r"^:(\d+):\s*(.*)$", text, re.S)
+    if lua_match:
+        line = int(lua_match.group(1))
+        detail = lua_match.group(3).strip()
+    elif win_match:
+        line = int(win_match.group(1))
+        detail = win_match.group(2).strip()
+    if line is not None:
+        if source is not None:
+            header, _ = wrapheader(source)
+            if line > len(header):
+                line -= 1
+        if line < 1:
+            line = 1
+        if name:
+            return f"{name}:{line}: {detail}"
+        return f"{line}: {detail}"
+    if name and not re.match(r"^[^:\s]+:\d+:", text):
+        return f"{name}: {text}"
+    return text
 
 def sign(bytecodeblob):
     if not bytecodeblob:
@@ -121,11 +187,11 @@ def buildblob(bytecodeblob):
     return marker + signed
 
 def lasterror():
-    return error or "luau compilation failed"
+    return getattr(_state, "error", "") or error or "luau compilation failed"
 
 def verify_bytecode(raw):
     if not raw:
-        return (False, error or "compile failed")
+        return (False, lasterror())
     if raw[0] != 0x0E:
         return (False, "unexpected bytecode version")
     from . import opcode
