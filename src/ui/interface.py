@@ -119,6 +119,12 @@ def _round_window(window):
         threading.Thread(target=_sync_maximized, args=(window, widget.is_maximized()), daemon=True).start()
 
     def install():
+        try:
+            icon = os.path.join(basedir, "src", "ui", "assets", "betterincognito-64.png")
+            if os.path.isfile(icon):
+                native.set_icon_from_file(icon)
+        except Exception:
+            pass
         native.connect("notify::is-maximized", sync_state)
         native.connect("size-allocate", update)
         native.connect("window-state-event", update)
@@ -1333,6 +1339,15 @@ class BetterIncognitoInterface:
     instance = None
 
     def __init__(self):
+        try:
+            import gi
+            gi.require_version("Gdk", "3.0")
+            from gi.repository import GLib, Gdk
+            GLib.set_prgname("betterincognito")
+            GLib.set_application_name("BetterIncognito V3")
+            Gdk.set_program_class("betterincognito")
+        except Exception:
+            pass
         self.interface_api = BetterIncognitoInterfaceAPI()
         BetterIncognitoInterface.instance = self
         rendered = self.interface_api._layout_html(html_ui).replace("/*saved-theme*/{}", json.dumps(self.interface_api._theme["colors"]))
