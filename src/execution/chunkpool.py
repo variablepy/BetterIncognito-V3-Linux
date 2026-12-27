@@ -146,7 +146,7 @@ class pool:
         if not slots:
             return (False, "holder is not present in the datamodel")
 
-        raw = bytecode.compilewrapped(source, 0, 1)
+        raw = bytecode.compilewrapped(source, 1, 1)
         if not raw:
             return (False, bytecode.formaterror(chunkname, ""))
 

@@ -75,10 +75,15 @@ def discover_vms(mem, root, offs):
             if core:
                 break
     if not core:
-        try:
-            core = _find_loaded_vm(mem, offs, root.findchild("CoreGui"), 5)
-        except Exception:
-            core = 0
+        for name in ("CoreGui", "CorePackages"):
+            try:
+                node = root.findchild(name)
+            except Exception:
+                node = None
+            if node is not None:
+                core = _find_loaded_vm(mem, offs, node, 8)
+                if core:
+                    break
     main = 0
     try:
         players = root.findchild("Players")
@@ -175,11 +180,7 @@ def is_module_loaded(mem, instance_addr, offs, mainthread, any_vm=False):
     if len(raw) < 0x10 or rel < 0 or rel >= len(raw):
         return False
     vm = struct.unpack_from("<Q", raw, 0)[0] & ~7
-    if raw[rel] != 3 or not _valid_ptr(vm):
-        return False
-    if any_vm:
-        return True
-    return bool(_valid_ptr(mainthread) and vm == mainthread)
+    return raw[rel] == 3 and _valid_ptr(vm)
 
 def gcpageheader(mem, page, offs):
     data_off = offs.get("LuaPage.Data", 0x40)

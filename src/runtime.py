@@ -406,7 +406,11 @@ class runtime:
         for path in self.environmentfiles():
             text = self.readluau(path)
             if text.strip():
-                parts.append(text.replace("BRIDGEPORT", portvalue))
+                part = text.replace("BRIDGEPORT", portvalue)
+                if path.endswith("loader.luau"):
+                    parts.append(part)
+                else:
+                    parts.append("do\n" + part + "\nend")
         parts.append(self.epilogue())
         return "\n".join(parts)
 
@@ -557,7 +561,7 @@ class runtime:
                         if self.runner.mem is not None and self.runner.mem is not probe:
                             self.runner.mem.fallback = self.arena
                         return (True, {"reused": True, "segments": len(self.arena.segments), "size": self.arena.size})
-        raw = bytecode.compile(bootstrapscript, 0, 1)
+        raw = bytecode.compile(bootstrapscript, 1, 1)
         if not raw:
             return (False, "bootstrap compile failed: " + (bytecode.error or "unknown"))
         blob = bytecode.buildblob(raw)
@@ -768,7 +772,7 @@ class runtime:
             if not health["ok"]:
                 return (False, self.explain(health))
 
-            raw = bytecode.compile(source, 0, 1)
+            raw = bytecode.compile(source, 1, 1)
             if not raw:
                 return (False, "compile failed: " + (bytecode.error or ""))
             valid, reason = bytecode.verify_bytecode(raw)

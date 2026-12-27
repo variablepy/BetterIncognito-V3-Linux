@@ -51,10 +51,13 @@ function bi.addfunc(name, value, ...)
 	if type(value) == "function" then
 		bi.executorclosures[value] = true
 	end
+	bi.execnames = bi.execnames or {}
+	bi.execnames[name] = true
 	rawset(bi.store, name, value)
 	rawset(realenv, name, value)
 	for index = 1, select("#", ...) do
 		local alias = select(index, ...)
+		bi.execnames[alias] = true
 		rawset(bi.store, alias, value)
 		rawset(realenv, alias, value)
 	end

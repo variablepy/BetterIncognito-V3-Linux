@@ -376,6 +376,10 @@ class workspace:
             os.replace(temporary, destination)
         return "rbxasset://" + name
 
+    def writecustomasset(self, path, data, pid=0):
+        self.writefile(path, data)
+        return self.getcustomasset(path, pid)
+
 vault = workspace()
 
 wsguid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -663,7 +667,7 @@ def sendrequest(payload):
         headers["Cookie"] = (existing + "; " + joined) if existing else joined
 
     if not any(name.lower() == "user-agent" for name in headers):
-        headers["User-Agent"] = useragent
+        headers["User-Agent"] = "Roblox/WinInet" if payload.get("httpget") else useragent
 
     if payload.get("nocache"):
         headers["Cache-Control"] = "no-cache"
@@ -1082,6 +1086,9 @@ def setclipboard(text):
             return "ok"
         problem = "exit " + str(result.returncode)
     raise denied("setclipboard: clipboard unavailable (" + problem + ")")
+rconsolevisible = False
+
+
 def _console_instance():
     try:
         from .ui.interface import BetterIncognitoInterface
@@ -1091,6 +1098,8 @@ def _console_instance():
 
 
 def rconsolecreate():
+    global rconsolevisible
+    rconsolevisible = True
     instance = _console_instance()
     if instance is not None:
         try:
@@ -1101,6 +1110,8 @@ def rconsolecreate():
 
 
 def rconsoledestroy():
+    global rconsolevisible
+    rconsolevisible = False
     instance = _console_instance()
     if instance is not None:
         try:
@@ -1111,6 +1122,8 @@ def rconsoledestroy():
 
 
 def rconsoleshow():
+    global rconsolevisible
+    rconsolevisible = True
     instance = _console_instance()
     if instance is not None:
         try:
@@ -1123,14 +1136,16 @@ def rconsoleshow():
 def rconsolehidden():
     instance = _console_instance()
     if instance is None:
-        return True
+        return not rconsolevisible
     try:
         return bool(instance.interface_api.RConsoleHidden())
     except Exception:
-        return True
+        return not rconsolevisible
 
 
 def rconsolehide():
+    global rconsolevisible
+    rconsolevisible = False
     instance = _console_instance()
     if instance is not None:
         try:
@@ -1204,6 +1219,7 @@ routes = {
     "delfolder": lambda body: "ok" if vault.delfolder(body.get("path", "")) else "fail",
     "listfiles": lambda body: "\n".join(vault.listfiles(body.get("path", ""), bool(body.get("recursive", False)))),
     "getcustomasset": lambda body: vault.getcustomasset(body.get("path", "")),
+    "writecustomasset": lambda body: vault.writecustomasset(body.get("path", ""), base64.b64decode(body.get("data", "")) if body.get("encoding") == "base64" else body.get("data", "")),
     "request": lambda body: json.dumps(sendrequest(body)[0]),
     "setclipboard": lambda body: setclipboard(body.get("text", "")),
     "getclipboard": lambda body: getclipboard(),
@@ -1477,7 +1493,7 @@ class handler(BaseHTTPRequestHandler):
                     return
                 self.send(200, "ok")
                 return
-            raw = bytecode.compilewrapped(source, 0, 1)
+            raw = bytecode.compilewrapped(source, 1, 1)
             if not raw:
                 self.send(422, bytecode.formaterror("", name))
                 return
@@ -1493,7 +1509,7 @@ class handler(BaseHTTPRequestHandler):
             if name in ("ws_connect", "ws_send", "ws_poll", "ws_close"):
                 self.dows(name, body)
                 return
-            if name in ("writefile", "appendfile") and "?" in self.path:
+            if name in ("writefile", "appendfile", "writecustomasset") and "?" in self.path:
                 from urllib.parse import unquote, parse_qs
 
                 query = self.path.split("?", 1)[1]
@@ -1502,6 +1518,9 @@ class handler(BaseHTTPRequestHandler):
                 try:
                     if name == "writefile":
                         vault.writefile(path, body)
+                    elif name == "writecustomasset":
+                        self.send(200, vault.writecustomasset(path, body))
+                        return
                     else:
                         vault.appendfile(path, body)
                     self.send(200, "ok")
@@ -1698,7 +1717,7 @@ class bridge:
         node = holder.findchild(name)
         if node is None or not node.addr:
             return (False, "the listener did not create " + name)
-        raw = bytecode.compilewrapped(source, 0, 1)
+        raw = bytecode.compilewrapped(source, 1, 1)
         if not raw:
             return (False, bytecode.formaterror(chunkname or "", name))
         blob = bytecode.buildblob(raw)

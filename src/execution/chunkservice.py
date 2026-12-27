@@ -8,6 +8,7 @@ from ..rbx import luastate, nativecall
 from ..rbx.instance import instance
 from ..update.offsets import getoffsets
 
+blobmarker = bytes.fromhex("527a104a5b3209e0")
 requestslot = "request"
 seqslot = "seq"
 ackslot = "ack"
@@ -227,6 +228,27 @@ class service:
             data = self._decode_rsb1(data)
             return (base64.b64encode(data).decode("ascii"), False)
 
+        tried = set(offsets)
+        for offset in range(0x40, 0x400, 8):
+            if offset in tried:
+                continue
+            container = self.mem.readptr(node.addr + offset)
+            if not container or not (0x10000 < container < 0x7FFFFFFFFFFF):
+                continue
+            buffer = self.mem.readptr(container + buf_off)
+            length = self.mem.readptr(container + len_off)
+            capacity = self.mem.readptr(container + cap_off)
+            if not buffer or buffer < 0x10000 or length < 16 or length > 5000000:
+                continue
+            if capacity < length or capacity > 0x4000000:
+                continue
+            data = self.mem.readbytes(buffer, length)
+            if not data or len(data) != length:
+                continue
+            data = self._decode_rsb1(data)
+            if data[:8] == blobmarker or data[:2] == b"\x0e\x03":
+                return (base64.b64encode(data).decode("ascii"), False)
+
         return ("", True)
 
     def _scriptstate_entries(self, folder_name):
@@ -255,6 +277,22 @@ class service:
         entries.sort(key=lambda item: item[0])
         return entries
 
+    def _is_core_node(self, node):
+        for _ in range(128):
+            if not node or not node.addr:
+                return False
+            try:
+                name = node.name()
+            except Exception:
+                return False
+            if name in ("CoreGui", "CorePackages"):
+                return True
+            try:
+                node = node.parent()
+            except Exception:
+                return False
+        return False
+
     def scriptstate(self, payload):
         if not isinstance(payload, dict):
             return ("", True)
@@ -269,13 +307,17 @@ class service:
             mainthread = info["mainthread"]
             indices = []
             for index, target in entries:
-                node = instance(self.mem, offs, target)
-                if node.classname() != "ModuleScript":
+                try:
+                    node = instance(self.mem, offs, target)
+                    if node.classname() != "ModuleScript":
+                        continue
+                    loaded = luastate.is_module_loaded(
+                        self.mem, target, offs, mainthread, any_vm=include_core
+                    )
+                    if loaded or (include_core and self._is_core_node(node)):
+                        indices.append(index)
+                except Exception:
                     continue
-                if luastate.is_module_loaded(
-                    self.mem, target, offs, mainthread, any_vm=include_core
-                ):
-                    indices.append(index)
             return (json.dumps({"ok": True, "indices": indices}), False)
         if mode == "running":
             addresses = luastate.walk_running_scripts(
@@ -554,6 +596,9 @@ class service:
             if operation == "listfiles":
                 return ("\n".join(vault.listfiles(path)), False)
             if operation == "getcustomasset":
+                return (vault.getcustomasset(path), False)
+            if operation == "writecustomasset":
+                vault.writefile(path, payload.get("data", ""))
                 return (vault.getcustomasset(path), False)
         except Exception as problem:
             return (str(problem), True)

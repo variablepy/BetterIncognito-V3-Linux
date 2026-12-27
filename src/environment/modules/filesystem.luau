@@ -71,6 +71,11 @@ bi.addfunc("getcustomasset", function(path)
 	return bi.bridgePost("getcustomasset", { path = path })
 end)
 
+bi.addfunc("writecustomasset", function(path, data)
+	bi.bridgePost("writecustomasset?path=" .. bi.urlEncode(path), tostring(data or ""))
+	return bi.bridgePost("getcustomasset", { path = path })
+end)
+
 bi.addfunc("loadfile", function(path)
 	local source = bi.getfunc("readfile")(path)
 	if type(source) ~= "string" then
@@ -91,6 +96,13 @@ bi.addfunc("dofile", function(path)
 	return chunk()
 end)
 
+bi.addfunc("movefile", function(oldpath, newpath)
+	if dangerouspath(newpath) then
+		error("movefile blocked: unsafe path or file type", 2)
+	end
+	bi.bridgePost("movefile", { old = oldpath, new = newpath })
+end)
+
 bi.addfunc("renamefile", function(oldpath, newpath)
 	if dangerouspath(newpath) then
 		error("renamefile blocked: unsafe path or file type", 2)
@@ -98,9 +110,3 @@ bi.addfunc("renamefile", function(oldpath, newpath)
 	bi.bridgePost("renamefile", { old = oldpath, new = newpath })
 end)
 
-bi.addfunc("movefile", function(oldpath, newpath)
-	if dangerouspath(newpath) then
-		error("movefile blocked: unsafe path or file type", 2)
-	end
-	bi.bridgePost("movefile", { old = oldpath, new = newpath })
-end)

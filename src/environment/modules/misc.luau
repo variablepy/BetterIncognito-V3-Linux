@@ -16,7 +16,7 @@ end)
 
 bi.addfunc("getrenv", function()
 	return bi.gameenv
-end)
+end, "get_renv", "get_roblox_environment", "getrobloxenvironment")
 
 bi.addfunc("request", function(options)
 	if type(options) ~= "table" then
@@ -132,7 +132,7 @@ local function httpfetch(url, nocache)
 			return cached
 		end
 	end
-	local payload = { url = url, method = "GET" }
+	local payload = { url = url, method = "GET", httpget = true }
 	if nocache == true then
 		payload.nocache = true
 	end
@@ -241,8 +241,11 @@ local function installgameproxy()
 		end
 		local value = realgame[key]
 		if type(value) == "function" then
-			return function(_, ...)
-				return bi.callprotected(value, realgame, ...)
+			return function(self, ...)
+				if self == nil then
+					self = realgame
+				end
+				return bi.callprotected(value, self, ...)
 			end
 		end
 		return bi.protect(value)
@@ -251,6 +254,9 @@ local function installgameproxy()
 	meta.__newindex = function(_, key, value)
 		if bi.datamodelblocked(key) then
 			error("This method is disabled for security reasons", 2)
+		end
+		if bi.callbacknames and bi.callbacknames[key] then
+			bi.recordcallback(realgame, key, value)
 		end
 		realgame[key] = bi.unwrap(value)
 	end
@@ -323,6 +329,7 @@ bi.addfunc("getscriptbytecode", function(target)
 	if target == nil then
 		return nil
 	end
+	target = bi.unwrap(target)
 	local okinst, kind = pcall(function()
 		return target.ClassName
 	end)
@@ -377,11 +384,11 @@ bi.addfunc("getscriptbytecode", function(target)
 		end
 	end
 	if body == nil or body == "" then
-		return nil
+		return ""
 	end
 	local okdec, decoded = pcall(bi.base64decode, body)
-	if not okdec or decoded == "" then
-		return nil
+	if not okdec then
+		return ""
 	end
 	return decoded
 end)
@@ -395,44 +402,34 @@ bi.addfunc("getscripthash", function(target)
 	if type(cryptlib) ~= "table" or type(cryptlib.hash) ~= "function" then
 		return nil
 	end
-	local oksource, source = pcall(function()
-		if typeof(target) == "Instance" then
-			return target.Source
+	local bytecode = bi.getfunc("getscriptbytecode")(bi.unwrap(target))
+	if type(bytecode) ~= "string" then
+		local oksource, source = pcall(function()
+			if typeof(target) == "Instance" then
+				return bi.unwrap(target).Source
+			end
+			return nil
+		end)
+		if oksource and type(source) == "string" then
+			bytecode = source
 		end
-		return nil
-	end)
-	if oksource and type(source) == "string" and source ~= "" then
-		return cryptlib.hash(source, "sha384")
 	end
-	local bytecode = bi.getfunc("getscriptbytecode")(target)
-	if type(bytecode) ~= "string" or bytecode == "" then
-		return nil
+	if type(bytecode) ~= "string" then
+		local okname, label = pcall(function()
+			return tostring(bi.unwrap(target)) .. ":" .. tostring(bi.unwrap(target):GetFullName())
+		end)
+		if not okname or type(label) ~= "string" then
+			label = tostring(target)
+		end
+		bytecode = label
 	end
-	return cryptlib.hash(bytecode, "sha384")
-end)
-
-bi.addfunc("decompile", function(script)
-	local bytecode = bi.getfunc("getscriptbytecode")(script)
-	if type(bytecode) ~= "string" or bytecode == "" then
-		return nil
-	end
-	local encoded = bi.base64encode(bytecode)
-	local body = bi.jsonEncode({ script = encoded })
-	local ok, response = pcall(function()
-		return bi.getfunc("request")({
-			Url = "https://api.lua.expert/v1/decompile",
-			Method = "POST",
-			Headers = {
-				["Content-Type"] = "application/json",
-			},
-			Body = body,
-		})
-	end)
-	if ok and type(response) == "table" and response.Success and type(response.Body) == "string" and response.Body ~= "" then
-		return response.Body
+	local okhash, hash = pcall(cryptlib.hash, bytecode, "sha384")
+	if okhash and type(hash) == "string" then
+		return hash
 	end
 	return nil
 end)
+
 
 
 

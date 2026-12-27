@@ -2,6 +2,8 @@ do
 	local nativeType = type
 	local nativeTypeof = typeof
 	local nativeTostring = tostring
+	local nativegetmetatable = getmetatable
+	local nativesetmetatable = setmetatable
 	local outgoing = setmetatable({}, { __mode = "kv" })
 	local incoming = setmetatable({}, { __mode = "k" })
 	local callbacks = setmetatable({}, { __mode = "kv" })
@@ -55,6 +57,7 @@ do
 		Vector3 = true, Vector3int16 = true,
 	}
 	local protect, unwrap
+	local foreignclosures = setmetatable({}, { __mode = "k" })
 
 	local function isDataModel(value)
 		if value == nil then
@@ -119,7 +122,14 @@ do
 				return cached
 			end
 			local callback = function(...)
-				return convertPack(unwrap, value(convertPack(protect, ...)))
+				local args = table.pack(convertPack(protect, ...))
+				bi.gamedepth = (bi.gamedepth or 0) + 1
+				local results = table.pack(pcall(value, table.unpack(args, 1, args.n)))
+				bi.gamedepth = bi.gamedepth - 1
+				if not results[1] then
+					error(results[2], 0)
+				end
+				return convertPack(unwrap, table.unpack(results, 2, results.n))
 			end
 			callbacks[value] = callback
 			return callback
@@ -135,6 +145,9 @@ do
 			error("This method is disabled for security reasons", 2)
 		end
 		local real = incoming[proxy]
+		if bi.identityblocked ~= nil and bi.identityblocked(real, key) then
+			error("This member is not accessible at the current identity", 2)
+		end
 		local value = real[key]
 		if nativeType(value) ~= "function" then
 			return protect(value)
@@ -158,12 +171,51 @@ do
 			return convertPack(protect, value(real, convertPack(unwrap, ...)))
 		end
 		methods[key] = { source = value, call = call }
+		foreignclosures[call] = true
 		return call
+	end
+
+	local callbackvalues = setmetatable({}, { __mode = "k" })
+	bi.callbacknames = {
+		OnInvoke = true,
+		OnClientInvoke = true,
+		OnServerInvoke = true,
+		OnClose = true,
+	}
+
+	function bi.recordcallback(target, key, value)
+		if not bi.callbacknames[key] then
+			return
+		end
+		local record = callbackvalues[target]
+		if record == nil then
+			if value == nil then
+				return
+			end
+			record = {}
+			callbackvalues[target] = record
+		end
+		record[key] = value
+	end
+
+	function bi.getrecordedcallback(target, key)
+		local record = callbackvalues[target]
+		if record == nil then
+			return nil
+		end
+		return record[key]
 	end
 
 	local function objectNewIndex(proxy, key, value)
 		if bi.methodblocked(key) then
 			error("This method is disabled for security reasons", 2)
+		end
+		local real = incoming[proxy]
+		if bi.identityblocked ~= nil and bi.identityblocked(real, key) then
+			error("This member is not accessible at the current identity", 2)
+		end
+		if bi.callbacknames[key] then
+			bi.recordcallback(real, key, value)
 		end
 		incoming[proxy][key] = unwrap(value)
 	end
@@ -212,14 +264,32 @@ do
 			return wrapNative(value, kind)
 		end
 		if valueType == "table" then
-			return copyTable(value, protect, seen)
+			local copied = copyTable(value, protect, seen)
+			outgoing[value] = copied
+			incoming[copied] = value
+			local okmeta, meta = pcall(nativegetmetatable, value)
+			if okmeta and type(meta) == "table" then
+				local okcopy, copiedmeta = pcall(protect, meta, seen)
+				if okcopy and type(copiedmeta) == "table" and copiedmeta ~= copied then
+					pcall(nativesetmetatable, copied, copiedmeta)
+				end
+			end
+			return copied
 		end
 		if valueType == "function" then
 			local call = function(...)
-				return convertPack(protect, value(convertPack(unwrap, ...)))
+				local args = table.pack(convertPack(unwrap, ...))
+				bi.gamedepth = (bi.gamedepth or 0) + 1
+				local results = table.pack(pcall(value, table.unpack(args, 1, args.n)))
+				bi.gamedepth = bi.gamedepth - 1
+				if not results[1] then
+					error(results[2], 0)
+				end
+				return convertPack(protect, table.unpack(results, 2, results.n))
 			end
 			outgoing[value] = call
 			incoming[call] = value
+			foreignclosures[call] = true
 			return call
 		end
 		return value
@@ -253,8 +323,63 @@ do
 		return outgoing[real] or wrapNative(real, "Instance")
 	end
 
+	function bi.isforeignclosure(fn)
+		return foreignclosures[fn] == true
+	end
+
+	function bi.cloneinstance(value)
+		local real = incoming[value] or value
+		if nativeTypeof(real) ~= "Instance" then
+			error("cloneref: Instance expected", 2)
+		end
+		if real == bi.rawgame or real.ClassName == "DataModel" then
+			error("This method is disabled for security reasons", 2)
+		end
+		local proxy = newproxy(true)
+		local meta = getmetatable(proxy)
+		meta.__index = objectIndex
+		meta.__newindex = objectNewIndex
+		meta.__tostring = objectTostring
+		meta.__metatable = "Protected Instance"
+		incoming[proxy] = real
+		return proxy
+	end
+
 	function bi.unwrap(value)
 		return unwrap(value)
+	end
+
+	function bi.rawfunction(value)
+		return incoming[value]
+	end
+
+	function bi.cacheinvalidate(value)
+		local real = incoming[value] or value
+		if real ~= nil then
+			outgoing[real] = nil
+		end
+	end
+
+	function bi.cacheiscached(value)
+		local real = incoming[value] or value
+		if nativeTypeof(real) ~= "Instance" then
+			return false
+		end
+		return outgoing[real] ~= nil
+	end
+
+	function bi.cachereplace(value, replacement)
+		local real = incoming[value] or value
+		local newreal = incoming[replacement] or replacement
+		if nativeTypeof(real) ~= "Instance" or nativeTypeof(newreal) ~= "Instance" then
+			error("cache.replace: Instance expected", 2)
+		end
+		local proxy = outgoing[newreal]
+		if proxy == nil then
+			proxy = wrapNative(newreal, "Instance")
+		end
+		outgoing[real] = proxy
+		incoming[proxy] = newreal
 	end
 
 	function bi.callprotected(callback, ...)

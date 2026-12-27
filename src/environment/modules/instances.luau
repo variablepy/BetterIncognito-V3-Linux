@@ -138,12 +138,14 @@ local function collectscripts(includeCore, modulesOnly)
 	local checkpoint = bi.workbudget()
 	local function include(inst)
 		checkpoint()
+		inst = bi.unwrap(inst)
 		if seen[inst] then
 			return
 		end
 		local class = inst.ClassName
 		if (class == "ModuleScript" or (not modulesOnly
-			and (class == "LocalScript" or (class == "Script" and inst.RunContext == Enum.RunContext.Client))))
+			and (class == "LocalScript" or class == "CoreScript"
+				or (class == "Script" and inst.RunContext == Enum.RunContext.Client))))
 			and (includeCore == true or not is_core(inst)) then
 			seen[inst] = true
 			out[#out + 1] = inst
@@ -151,6 +153,18 @@ local function collectscripts(includeCore, modulesOnly)
 	end
 	for _, inst in ipairs(descendants) do
 		include(inst)
+	end
+	if includeCore == true then
+		for _, service in ipairs({ coregui, corepackages }) do
+			local ok, list = pcall(function()
+				return service:GetDescendants()
+			end)
+			if ok and type(list) == "table" then
+				for _, inst in ipairs(list) do
+					include(inst)
+				end
+			end
+		end
 	end
 	for _, inst in ipairs(unparented) do
 		include(inst)
@@ -419,7 +433,7 @@ bi.addfunc("compareinstances", function(left, right)
 	assert(typeof(left) == "Instance", "compareinstances: expected first Instance")
 	assert(typeof(right) == "Instance", "compareinstances: expected second Instance")
 	return left == right
-end)
+end, "compare_instances")
 
 local function collectstates(mode, includeCore, candidates)
 	if type(candidates) ~= "table" or #candidates == 0 then
@@ -445,7 +459,7 @@ local function collectstates(mode, includeCore, candidates)
 			mode = mode,
 			folder = name,
 			include_core = includeCore == true,
-		}, 15)
+		}, 60)
 	end)
 	local out = {}
 	if type(body) == "string" and body ~= "" then

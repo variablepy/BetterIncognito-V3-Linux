@@ -6,6 +6,20 @@ function bi.reachable(name)
 			return workspace
 		elseif name == "print" then
 			return print
+		elseif name == "printidentity" then
+			if bi.printidentity ~= nil then
+				return bi.printidentity
+			end
+			local nativeprintidentity = rawget(bi.realenv, "printidentity")
+			if nativeprintidentity == nil then
+				local ok, value = pcall(function()
+					return bi.realenv.printidentity
+				end)
+				if ok then
+					nativeprintidentity = value
+				end
+			end
+			return nativeprintidentity
 		elseif name == "warn" then
 			return warn
 		elseif name == "task" then
@@ -85,7 +99,7 @@ end
 
 function bi.globalnames()
 	return {
-		"game", "workspace", "print", "warn", "task", "Instance", "script",
+		"game", "workspace", "print", "printidentity", "warn", "task", "Instance", "script",
 		"shared", "Enum", "typeof", "Vector3", "Vector2", "CFrame", "Color3",
 		"UDim2", "UDim", "BrickColor", "TweenInfo", "Random", "DateTime",
 		"debug", "os", "math", "string", "table", "coroutine", "utf8",
@@ -93,6 +107,8 @@ function bi.globalnames()
 		"HttpGet", "HttpGetAsync", "httpget", "http_get",
 	}
 end
+
+bi.gamestart = os.clock()
 
 function bi.buildgameenv()
 	local gameenv = {
@@ -105,8 +121,39 @@ function bi.buildgameenv()
 			rawset(gameenv, name, value)
 		end
 	end
+	if rawget(gameenv, "elapsedTime") == nil then
+		rawset(gameenv, "elapsedTime", function()
+			return os.clock() - bi.gamestart
+		end)
+	end
+	if rawget(gameenv, "ypcall") == nil then
+		rawset(gameenv, "ypcall", pcall)
+	end
+	if rawget(gameenv, "version") == nil then
+		rawset(gameenv, "version", function()
+			return "0.0.0"
+		end)
+	end
+	if rawget(gameenv, "settings") == nil then
+		rawset(gameenv, "settings", function()
+			return {}
+		end)
+	end
+	if rawget(gameenv, "stats") == nil then
+		rawset(gameenv, "stats", function()
+			return {}
+		end)
+	end
+	if rawget(gameenv, "UserSettings") == nil then
+		rawset(gameenv, "UserSettings", function()
+			return {}
+		end)
+	end
 	setmetatable(gameenv, {
 		__index = function(_, key)
+			if bi.execnames and bi.execnames[key] then
+				return nil
+			end
 			local value = bi.reachable(key)
 			if value == nil then
 				value = rawget(bi.realenv, key)
