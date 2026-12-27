@@ -1,16 +1,50 @@
-import hashlib
+import importlib.machinery
+import importlib.util
 import os
 import re
-import subprocess
-import tempfile
+import sys
 import threading
 
-from ..update import paths
 
-sizethreshold = 512
-padguard = "__bi_bytecode_pad_guard"
+def _load_native():
+    base = os.path.dirname(os.path.abspath(__file__))
+    names = ["luau" + suffix for suffix in importlib.machinery.EXTENSION_SUFFIXES]
+    names.extend(("luau.pyd", "luau.so"))
+    seen = set()
+    for name in names:
+        if name in seen:
+            continue
+        seen.add(name)
+        path = os.path.join(base, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            spec = importlib.util.spec_from_file_location("luau", path)
+            if spec is None or spec.loader is None:
+                continue
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        except Exception:
+            continue
+        sys.modules["luau"] = module
+        return module
+    try:
+        import luau as module
+    except Exception:
+        return None
+    return module
+
+
+_native = _load_native()
+if _native is None:
+    raise ImportError("luau native extension is required but could not be loaded from " + os.path.dirname(os.path.abspath(__file__)))
 
 marker = bytes.fromhex("527a104a5b3209e0")
+
+diagnosticpattern = re.compile(r"^.*?\((\d+),(\d+)\):\s*(?:SyntaxError|CompileError):\s*(.*)$")
+linemarkerpattern = re.compile(r"^:(\d+):\s*(.*)$", re.S)
+
+library = None
 error = ""
 _state = threading.local()
 
@@ -22,91 +56,33 @@ def seterror(message, wrapped=False, source=None):
     _state.wrapped = wrapped
     _state.source = source
 
-def compilerpath():
-    override = os.environ.get("BI_LUAU_COMPILE", "")
-    if override:
-        return override
-    try:
-        from ..update import downloads
-        return downloads.ensure_luau_compiler()
-    except Exception:
-        return paths.compilepath()
 
-def padprefix(count):
-    lines = ["if " + padguard + " then"]
-    for index in range(count):
-        token = ("BI_PAD_%02d_" % index) + ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" * 3)
-        lines.append('  local __bi_pad_%d = "%s"' % (index, token))
-        lines.append("  print(__bi_pad_%d)" % index)
-    lines.append("end")
-    return "\n".join(lines) + "\n"
-
-def runcompiler(payload, debuglevel, optimizationlevel):
-    global error
-    compiler = compilerpath()
-    if os.path.isfile(compiler) and not os.access(compiler, os.X_OK):
-        try:
-            os.chmod(compiler, 0o755)
-        except OSError:
-            pass
-    if not (os.path.isfile(compiler) and os.access(compiler, os.X_OK)):
-        try:
-            from ..update import downloads
-            detail = getattr(downloads, "last_error", "")
-        except Exception:
-            detail = ""
-        if detail:
-            seterror("luau compiler unavailable: " + detail)
+def normalizecompilererror(message):
+    text = (message or "").replace("\x00", "").strip()
+    if not text:
+        return ""
+    output = []
+    for line in text.splitlines():
+        match = diagnosticpattern.match(line.strip())
+        if match:
+            output.append(":" + str(int(match.group(1))) + ": " + match.group(3).strip())
         else:
-            seterror("luau compiler is missing at " + compiler)
-        return b""
-    handle = tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8")
-    path = handle.name
-    try:
-        handle.write(payload)
-        handle.close()
-        result = subprocess.run(
-            [
-                compiler,
-                "--binary",
-                "--fflags=LuauExperimentalIfLocalSyntax=true,LuauExperimentalWhileLocalSyntax=true",
-                "-O%d" % optimizationlevel,
-                "-g%d" % debuglevel,
-                path,
-            ],
-            capture_output=True,
-        )
-    except OSError as problem:
-        seterror(str(problem))
-        return b""
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-    if result.returncode != 0 or not result.stdout:
-        seterror(result.stderr.decode("utf-8", "replace").strip() or "luau compilation failed")
-        return b""
-    seterror("")
-    return result.stdout
+            output.append(line.rstrip())
+    return "\n".join(output).strip()
+
 
 def compile(source, debuglevel=0, optimizationlevel=1):
-    global error
-    payload = source if isinstance(source, str) else bytes(source).decode("utf-8", "replace")
-    if payload.startswith("\ufeff"):
-        payload = payload[1:]
-    raw = runcompiler(payload, debuglevel, optimizationlevel)
-    if not raw:
+    payload = source.encode("utf-8") if isinstance(source, str) else bytes(source)
+    if payload.startswith(b"\xef\xbb\xbf"):
+        payload = payload[3:]
+    try:
+        raw = _native.compile(payload, optimization_level=optimizationlevel, debug_level=debuglevel)
+    except Exception as problem:
+        seterror(str(problem))
         return b""
-    if len(raw) >= sizethreshold:
-        return raw
-    for count in range(4, 40, 2):
-        padded = padprefix(count) + payload
-        attempt = runcompiler(padded, debuglevel, optimizationlevel)
-        if attempt and len(attempt) >= sizethreshold:
-            return attempt
-    seterror("could not pad bytecode above size threshold")
-    return b""
+    seterror("")
+    return raw
+
 
 def wrapheader(source):
     source = source.removeprefix("\ufeff")
@@ -148,24 +124,16 @@ def formaterror(chunkname="", fallback=""):
 
 
 def formatdiagnostic(message, chunkname="", fallback="", source=None):
-    text = (message or "").replace("\x00", "").strip()
+    text = normalizecompilererror(message)
     if not text:
         text = "luau compilation failed"
     name = chunkname[1:] if chunkname.startswith("=") else chunkname
     if not name:
         name = fallback or ""
-    match = None
-    detail = None
-    line = None
-    lua_match = re.match(r"^(?:.*?)\((\d+),(\d+)\):\s*(.*)$", text, re.S)
-    win_match = re.match(r"^:(\d+):\s*(.*)$", text, re.S)
-    if lua_match:
-        line = int(lua_match.group(1))
-        detail = lua_match.group(3).strip()
-    elif win_match:
-        line = int(win_match.group(1))
-        detail = win_match.group(2).strip()
-    if line is not None:
+    match = linemarkerpattern.match(text)
+    if match:
+        line = int(match.group(1))
+        detail = match.group(2).strip()
         if source is not None:
             header, _ = wrapheader(source)
             if line > len(header):
@@ -179,28 +147,38 @@ def formatdiagnostic(message, chunkname="", fallback="", source=None):
         return f"{name}: {text}"
     return text
 
+
 def sign(bytecodeblob):
     if not bytecodeblob:
         return b""
-    seed = hashlib.blake2b(bytes(bytecodeblob), digest_size=16).digest()
-    head = seed[:4]
-    middle = seed[4:16]
-    left = bytes(a ^ b for a, b in zip(head, bytes.fromhex("70181774")))
-    right = bytes(a ^ b for a, b in zip(head, bytes.fromhex("32c46a01")))
-    error = ""
-    return bytes(bytecodeblob) + head + middle + left + right
+    try:
+        signed = _native.sign(bytes(bytecodeblob))
+    except Exception as problem:
+        seterror("signing failed: " + str(problem))
+        return b""
+    seterror("")
+    return signed
+
 
 def buildblob(bytecodeblob):
-    from . import opcode
-
-    encoded, count, chunks = opcode.encodemodule(bytecodeblob)
-    signed = sign(encoded)
-    if not signed:
+    try:
+        blob = _native.buildblob(bytes(bytecodeblob))
+    except Exception as problem:
+        seterror("signing failed: " + str(problem))
         return b""
-    return marker + signed
+    seterror("")
+    return blob
+
+
+def unpack(blob):
+    if not blob or len(blob) < 8:
+        return b""
+    return blob[8:]
+
 
 def lasterror():
     return getattr(_state, "error", "") or error or "luau compilation failed"
+
 
 def verify_bytecode(raw):
     if not raw:
