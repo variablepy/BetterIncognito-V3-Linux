@@ -7,7 +7,6 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from .update import paths
 from .update.offsets import getoffsets
 from .rbx.mem import memory
 from .rbx.instance import instance
@@ -335,11 +334,11 @@ class runtime:
         self._last_dm = 0
         self._injected_dm = 0
         self._state = "idle"
-        for folder in (paths.appdatadir(), paths.scriptsdir(), paths.workspacedir()):
-            try:
-                os.makedirs(folder, exist_ok=True)
-            except OSError:
-                pass
+        try:
+            from .update import downloads
+            downloads.bootstrap()
+        except Exception:
+            pass
 
     def markerpath(self):
         return os.path.join(self.base, "src", "environment", "utils", "marker.luau")

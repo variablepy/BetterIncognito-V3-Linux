@@ -1,4 +1,3 @@
-import importlib.machinery
 import importlib.util
 import os
 import re
@@ -7,37 +6,36 @@ import threading
 
 
 def _load_native():
-    base = os.path.dirname(os.path.abspath(__file__))
-    names = ["luau" + suffix for suffix in importlib.machinery.EXTENSION_SUFFIXES]
-    names.extend(("luau.pyd", "luau.so"))
-    seen = set()
-    for name in names:
-        if name in seen:
-            continue
-        seen.add(name)
-        path = os.path.join(base, name)
-        if not os.path.isfile(path):
-            continue
-        try:
-            spec = importlib.util.spec_from_file_location("luau", path)
-            if spec is None or spec.loader is None:
-                continue
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-        except Exception:
-            continue
-        sys.modules["luau"] = module
-        return module
+    from ..update import paths
+    path = paths.nativepath()
+    if not os.path.isfile(path):
+        return None
     try:
-        import luau as module
+        spec = importlib.util.spec_from_file_location("luau", path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
     except Exception:
         return None
+    sys.modules["luau"] = module
     return module
 
 
 _native = _load_native()
-if _native is None:
-    raise ImportError("luau native extension is required but could not be loaded from " + os.path.dirname(os.path.abspath(__file__)))
+
+
+def _require_native():
+    global _native
+    if _native is not None:
+        return _native
+    from ..update import downloads, paths
+    downloads.ensure_luau_so()
+    module = _load_native()
+    if module is None:
+        raise ImportError("luau native extension could not be loaded from " + paths.nativepath())
+    _native = module
+    return module
 
 marker = bytes.fromhex("527a104a5b3209e0")
 
@@ -76,7 +74,7 @@ def compile(source, debuglevel=0, optimizationlevel=1):
     if payload.startswith(b"\xef\xbb\xbf"):
         payload = payload[3:]
     try:
-        raw = _native.compile(payload, optimization_level=optimizationlevel, debug_level=debuglevel)
+        raw = _require_native().compile(payload, optimization_level=optimizationlevel, debug_level=debuglevel)
     except Exception as problem:
         seterror(str(problem))
         return b""
@@ -152,7 +150,7 @@ def sign(bytecodeblob):
     if not bytecodeblob:
         return b""
     try:
-        signed = _native.sign(bytes(bytecodeblob))
+        signed = _require_native().sign(bytes(bytecodeblob))
     except Exception as problem:
         seterror("signing failed: " + str(problem))
         return b""
@@ -162,7 +160,7 @@ def sign(bytecodeblob):
 
 def buildblob(bytecodeblob):
     try:
-        blob = _native.buildblob(bytes(bytecodeblob))
+        blob = _require_native().buildblob(bytes(bytecodeblob))
     except Exception as problem:
         seterror("signing failed: " + str(problem))
         return b""

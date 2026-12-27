@@ -6,6 +6,8 @@ _LOCAL_APPDATA = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expandu
 _APP_DATA_DIR = os.path.join(_LOCAL_APPDATA, "betterincognito")
 _SCRIPTS_DIR = os.path.join(_APP_DATA_DIR, "scripts")
 _WORKSPACE_DIR = os.path.join(_APP_DATA_DIR, "workspace")
+_BIN_DIR = os.path.join(_APP_DATA_DIR, "bin")
+_NATIVE_PATH = os.path.join(_BIN_DIR, "luau.so")
 
 
 def backenddir():
@@ -22,4 +24,12 @@ def scriptsdir():
 
 def workspacedir():
     return _WORKSPACE_DIR
+
+
+def bindir():
+    return _BIN_DIR
+
+
+def nativepath():
+    return _NATIVE_PATH
 
