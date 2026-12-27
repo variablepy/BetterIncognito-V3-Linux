@@ -61,7 +61,7 @@ if holder == nil then
 	holder.Parent = coregui
 end
 
-local token = tostring(generation) .. "-" .. tostring(math.random(1000, 999999))
+local token = tostring(generation) .. "-" .. "SERVERPORT" .. "-" .. tostring(math.random(1000, 999999))
 
 local beacon = holder:FindFirstChild("bigen")
 if beacon == nil then
@@ -1118,7 +1118,7 @@ class runtime:
             return False
         value_off = (runner.offs or getoffsets()).get("Misc.Value")
         current = runner.mem.readstring(mark.addr + value_off)
-        if not current or not current.startswith(f"{generation}-"):
+        if not current or not current.startswith(f"{generation}-{bridge.port}-"):
             return False
         return bool(runner.mem.readuint8(alive.addr + value_off))
 
