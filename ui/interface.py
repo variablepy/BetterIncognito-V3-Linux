@@ -39,7 +39,6 @@ from ui.filewatcher import DirectoryWatcher
 scripts_path = paths.scriptsdir()
 workspace_path = paths.workspacedir()
 save_path = os.path.join(paths.appdatadir(), "save.json")
-bindir = os.path.join(basedir, "bin")
 
 
 class _UIRequestHandler(BaseHTTPRequestHandler):

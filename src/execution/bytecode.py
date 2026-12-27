@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import threading
 
+from ..update import paths
+
 sizethreshold = 512
 padguard = "__bi_bytecode_pad_guard"
 
@@ -24,8 +26,11 @@ def compilerpath():
     override = os.environ.get("BI_LUAU_COMPILE", "")
     if override:
         return override
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    return os.path.join(root, "bin", "luau-compile")
+    try:
+        from ..update import downloads
+        return downloads.ensure_luau_compiler()
+    except Exception:
+        return paths.compilepath()
 
 def padprefix(count):
     lines = ["if " + padguard + " then"]
@@ -45,7 +50,15 @@ def runcompiler(payload, debuglevel, optimizationlevel):
         except OSError:
             pass
     if not (os.path.isfile(compiler) and os.access(compiler, os.X_OK)):
-        seterror("luau compiler is missing at " + compiler)
+        try:
+            from ..update import downloads
+            detail = getattr(downloads, "last_error", "")
+        except Exception:
+            detail = ""
+        if detail:
+            seterror("luau compiler unavailable: " + detail)
+        else:
+            seterror("luau compiler is missing at " + compiler)
         return b""
     handle = tempfile.NamedTemporaryFile("w", suffix=".luau", delete=False, encoding="utf-8")
     path = handle.name

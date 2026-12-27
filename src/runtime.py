@@ -337,6 +337,11 @@ class runtime:
         self._last_dm = 0
         self._injected_dm = 0
         self._state = "idle"
+        try:
+            from .update import downloads
+            downloads.bootstrap()
+        except Exception:
+            pass
 
     def markerpath(self):
         return os.path.join(self.base, "src", "environment", "utils", "marker.luau")
