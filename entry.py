@@ -27,14 +27,6 @@ def note(text):
     print("[" + cyan + "*" + reset + "] " + text, flush=True)
 
 def setwindowtitle():
-    if sys.platform == "win32":
-        try:
-            import ctypes
-
-            ctypes.windll.kernel32.SetConsoleTitleW(windowtitle)
-        except Exception:
-            pass
-        return
     try:
         if sys.stdout.isatty():
             sys.stdout.write("\033]0;" + windowtitle + "\007")
@@ -43,25 +35,6 @@ def setwindowtitle():
         pass
 
 def clear():
-    if sys.platform == "win32":
-        try:
-            import ctypes
-            import struct
-
-            handle = ctypes.windll.kernel32.GetStdHandle(-11)
-            buffer = ctypes.create_string_buffer(22)
-            if ctypes.windll.kernel32.GetConsoleScreenBufferInfo(handle, buffer):
-                size = struct.unpack("hhhhHhhhhhh", buffer.raw)
-                total = size[7] * size[8]
-                written = ctypes.c_ulong()
-                ctypes.windll.kernel32.FillConsoleOutputCharacterA(handle, ord(" "), total, 0, ctypes.byref(written))
-                ctypes.windll.kernel32.FillConsoleOutputAttribute(handle, 7, total, 0, ctypes.byref(written))
-                ctypes.windll.kernel32.SetConsoleCursorPosition(handle, 0)
-                return
-        except Exception:
-            pass
-        os.system("cls")
-        return
     try:
         if not sys.stdout.isatty():
             return

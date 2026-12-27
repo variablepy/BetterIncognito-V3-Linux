@@ -282,25 +282,6 @@ class workspace:
         return sorted(result)
 
     def contentdir(self):
-        if sys.platform == "win32":
-            local = os.environ.get("LOCALAPPDATA", "")
-            if not local:
-                return None
-            versions = os.path.join(local, "Roblox", "Versions")
-            if not os.path.isdir(versions):
-                return None
-            best = None
-            beststamp = 0.0
-            for name in os.listdir(versions):
-                folder = os.path.join(versions, name)
-                content = os.path.join(folder, "content")
-                if not os.path.isdir(content):
-                    continue
-                stamp = os.path.getmtime(folder)
-                if stamp > beststamp:
-                    beststamp = stamp
-                    best = content
-            return best
         override = os.environ.get("SOBER_CONTENT_DIR", "")
         if override and os.path.isdir(override):
             return override
@@ -1037,12 +1018,9 @@ def setclipboard(text):
     raise denied("setclipboard: clipboard unavailable (" + problem + ")")
 def _console_instance():
     try:
-        from ui.interface import BetterIncognitoInterface
+        from .ui.interface import BetterIncognitoInterface
     except Exception:
-        try:
-            from src.ui.interface import BetterIncognitoInterface
-        except Exception:
-            return None
+        return None
     return getattr(BetterIncognitoInterface, "instance", None)
 
 

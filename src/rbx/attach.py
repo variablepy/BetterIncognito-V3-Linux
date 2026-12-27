@@ -5,7 +5,7 @@ from .mem import memory
 
 homename = "LuaApp"
 
-processname = "RobloxPlayerBeta.exe"
+processname = "sober"
 
 class attachment:
     def __init__(self, offs, name=processname):

@@ -2,7 +2,6 @@ import io
 import json
 import os
 import shutil
-import sys
 import tempfile
 import threading
 import time
@@ -84,17 +83,6 @@ def migrate_scripts():
                     pass
 
 
-def install_bundled_compiler():
-    bundled = os.path.join(paths.backenddir(), "bin", LUAU_COMPILER_NAME)
-    target = paths.compilepath()
-    if not _compiler_ready(bundled) or os.path.abspath(bundled) == os.path.abspath(target):
-        return False
-    with open(bundled, "rb") as handle:
-        payload = handle.read()
-    _replace_file(payload, target)
-    return True
-
-
 def _release_info():
     tag = ""
     asset_url = LUAU_ZIP_URL
@@ -116,8 +104,6 @@ def _release_info():
 
 
 def download_luau_compiler():
-    if not sys.platform.startswith("linux"):
-        raise RuntimeError("the Luau Linux compiler download is only available on Linux")
     tag, asset_url = _release_info()
     request = urllib.request.Request(
         asset_url,
@@ -161,11 +147,6 @@ def ensure_luau_compiler(force_download=False):
             return download_luau_compiler()
         except Exception as problem:
             last_error = str(problem)
-            try:
-                if install_bundled_compiler():
-                    return target
-            except Exception:
-                pass
             raise RuntimeError("could not download luau-compile: " + last_error)
 
 

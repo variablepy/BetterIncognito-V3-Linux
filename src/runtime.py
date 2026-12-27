@@ -14,7 +14,7 @@ from .rbx.attach import attachment
 from .execution import bytecode
 from .execution.engine import carrier, ranstates, loadedstate, runningstate
 
-processname = "RobloxPlayerBeta.exe"
+processname = "sober"
 homename = "LuaApp"
 
 def soberlogsdirs():
@@ -25,9 +25,6 @@ def soberlogsdir():
     return soberlogsdirs()[0]
 
 def logdirectory():
-    if sys.platform == "win32":
-        local = os.environ.get("LOCALAPPDATA", "")
-        return os.path.join(local, "Roblox", "logs") if local else ""
     override = os.environ.get("SOBER_LOGS_DIR", "")
     if override:
         return override
@@ -414,11 +411,8 @@ class runtime:
         return "\n".join(parts)
 
     def newestlog(self):
-        if sys.platform == "win32":
-            folders = [self.logs]
-        else:
-            override = os.environ.get("SOBER_LOGS_DIR", "")
-            folders = [override] if override else soberlogsdirs()
+        override = os.environ.get("SOBER_LOGS_DIR", "")
+        folders = [override] if override else soberlogsdirs()
         newest = None
         best = 0
         for folder in folders:

@@ -1,17 +1,14 @@
 import os
 import sys
 
-if sys.platform != "win32":
-    os.environ.setdefault("PYWEBVIEW_GUI", "gtk")
-    if os.environ.get("DISPLAY"):
-        os.environ["GDK_BACKEND"] = "x11"
+os.environ.setdefault("PYWEBVIEW_GUI", "gtk")
+if os.environ.get("DISPLAY"):
+    os.environ["GDK_BACKEND"] = "x11"
 
 import json
 import uuid
 import base64
 import hashlib
-import ctypes
-from ctypes import wintypes
 import threading
 import tempfile
 import subprocess
@@ -26,15 +23,15 @@ from collections import deque
 
 import webview
 
-basedir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+basedir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if basedir not in sys.path:
     sys.path.insert(0, basedir)
 
 from src.runtime import runtime
 from src.update import paths
-from ui.mainHTML import content as html_ui
-from ui.manager import EventManager
-from ui.filewatcher import DirectoryWatcher
+from .mainHTML import content as html_ui
+from .manager import EventManager
+from .filewatcher import DirectoryWatcher
 
 scripts_path = paths.scriptsdir()
 workspace_path = paths.workspacedir()
@@ -95,14 +92,6 @@ def _sync_maximized(window, maximized):
 def _round_window(window):
     """Clip only the outer frame. Keep snapped and maximized windows flush."""
     native = window.native
-    if sys.platform == "win32":
-        # Windows 11 supports DWMWA_WINDOW_CORNER_PREFERENCE.
-        if sys.getwindowsversion().build >= 22000:
-            preference = ctypes.c_int(2)  # DWMWCP_ROUND
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                ctypes.c_void_p(native.Handle.ToInt64()), 33,
-                ctypes.byref(preference), ctypes.sizeof(preference))
-        return
 
     import cairo
     import math
@@ -168,8 +157,6 @@ def _gtk_window_drag(window, corner=None):
 
 
 def linuxontop(title, enabled):
-    if sys.platform == "win32":
-        return
     tool = shutil.which("wmctrl")
     if not tool:
         return
@@ -226,8 +213,6 @@ def validate_file_piece(piece):
     piece = piece.rstrip(" .")
     if not piece or piece in (".", "..") or re.search(r'[<>:"/\\|?*\x00-\x1f]', piece):
         raise ValueError("Invalid filename")
-    if re.match(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$', piece, re.I):
-        raise ValueError("That filename is reserved by Windows")
     return piece
 
 
@@ -538,7 +523,7 @@ class BetterIncognitoInterfaceAPI:
         return "3"
 
     def FetchIDEData(self):
-        path = os.path.join(basedir, 'ui', 'api-docs.json')
+        path = os.path.join(basedir, 'src', 'ui', 'api-docs.json')
         if not os.path.isfile(path):
             return "{}"
         with open(path, 'r', encoding='utf-8') as file:
@@ -546,26 +531,15 @@ class BetterIncognitoInterfaceAPI:
 
     def ToggleMaximize(self):
         native = self._attached_window.native
-        if sys.platform == "win32":
-            from System import Action
-            from System.Windows.Forms import FormWindowState
+        from gi.repository import GLib
 
-            def toggle():
-                native.WindowState = (FormWindowState.Normal
-                                      if native.WindowState == FormWindowState.Maximized
-                                      else FormWindowState.Maximized)
+        def toggle():
+            if native.is_maximized():
+                native.unmaximize()
+            else:
+                native.maximize()
 
-            native.Invoke(Action(toggle))
-        else:
-            from gi.repository import GLib
-
-            def toggle():
-                if native.is_maximized():
-                    native.unmaximize()
-                else:
-                    native.maximize()
-
-            GLib.idle_add(toggle)
+        GLib.idle_add(toggle)
 
     def MinimizeWindow(self):
         self._attached_window.minimize()
@@ -709,24 +683,17 @@ class BetterIncognitoInterfaceAPI:
         if root not in ('scripts', 'workspace'):
             raise ValueError("Invalid file root")
         folder = scripts_path if root == 'scripts' else workspace_path
+        opener = shutil.which("xdg-open") or shutil.which("gio")
         if not str(file_name or "").strip():
             os.makedirs(folder, exist_ok=True)
-            if sys.platform == "win32":
-                subprocess.Popen(['explorer.exe', os.path.normpath(folder)])
-            else:
-                opener = shutil.which("xdg-open") or shutil.which("gio")
-                if opener:
-                    subprocess.Popen([opener, os.path.normpath(folder)])
+            if opener:
+                subprocess.Popen([opener, os.path.normpath(folder)])
             return True
         target, _ = self._storedTarget(file_name, root)
         if not os.path.exists(target) and not os.path.islink(target):
             raise FileNotFoundError("The selected file no longer exists")
-        if sys.platform == "win32":
-            subprocess.Popen(['explorer.exe', '/select,' + os.path.normpath(target)])
-        else:
-            opener = shutil.which("xdg-open") or shutil.which("gio")
-            if opener:
-                subprocess.Popen([opener, os.path.normpath(os.path.dirname(target))])
+        if opener:
+            subprocess.Popen([opener, os.path.normpath(os.path.dirname(target))])
         return True
 
     def DeleteStoredFile(self, file_name, root):
@@ -1196,12 +1163,6 @@ class BetterIncognitoInterfaceAPI:
             except Exception:
                 pass
 
-    def ConsoleWindow(self):
-        self.ConsoleCreate()
-
-    def MinimizeConsole(self):
-        return None
-
     def CloseConsole(self):
         self.ConsoleInputCancel()
         self.ConsoleDestroy()
@@ -1349,74 +1310,25 @@ class BetterIncognitoInterfaceAPI:
             self._attached_window.evaluate_js(f"notify({payload}, {text});")
 
     def startResize(self, corner):
-        edges = {'left': 1, 'right': 2, 'top': 3, 'top-left': 4,
-                 'top-right': 5, 'bottom': 6, 'bottom-left': 7, 'bottom-right': 8}
-        if corner not in edges:
+        if corner not in ('left', 'right', 'top', 'top-left', 'top-right', 'bottom', 'bottom-left', 'bottom-right'):
             raise ValueError("Invalid resize edge")
-        if sys.platform != "win32":
-            _gtk_window_drag(self._attached_window, corner)
-            return
-        self._nativeWindowAction(0x0112, 0xF000 + edges[corner])
+        _gtk_window_drag(self._attached_window, corner)
 
     def startDrag(self):
-        if sys.platform != "win32":
-            _gtk_window_drag(self._attached_window)
-            return
-        self._nativeWindowAction(0x00A1, 2, cursor_position=True)
-
-    def _nativeWindowAction(self, message, command, cursor_position=False):
-        window = self._attached_window
-        if window is None or window.native is None:
-            return
-        from System import Action
-
-        def begin_action():
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
-            user32.GetAsyncKeyState.restype = ctypes.c_short
-            if not user32.GetAsyncKeyState(0x01) & 0x8000:
-                return
-            user32.ReleaseCapture.argtypes = []
-            user32.ReleaseCapture.restype = ctypes.c_int
-            user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
-            user32.PostMessageW.restype = ctypes.c_int
-            position = 0
-            if cursor_position:
-                user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
-                user32.GetCursorPos.restype = ctypes.c_int
-                point = wintypes.POINT()
-                if not user32.GetCursorPos(ctypes.byref(point)):
-                    raise ctypes.WinError(ctypes.get_last_error())
-                position = (point.x & 0xFFFF) | ((point.y & 0xFFFF) << 16)
-            user32.ReleaseCapture()
-            hwnd = window.native.Handle.ToInt64()
-            if not user32.PostMessageW(hwnd, message, command, position):
-                raise ctypes.WinError(ctypes.get_last_error())
-
-        window.native.Invoke(Action(begin_action))
+        _gtk_window_drag(self._attached_window)
 
     def topMost(self, arg: str):
         enabled = arg == 'enable'
-        if sys.platform != "win32":
-            if self._attached_window is not None:
-                try:
-                    self._attached_window.on_top = enabled
-                except Exception:
-                    pass
-            title = getattr(self._attached_window, "title", "BetterIncognito V3")
-            linuxontop(title, enabled)
-            return
-        hwnd = ctypes.windll.user32.FindWindowW(None, "BetterIncognito V3")
-        if not hwnd:
-            return
-        insert_after = -1 if enabled else -2
-        ctypes.windll.user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
-        ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(hwnd), ctypes.c_void_p(insert_after), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
-
+        if self._attached_window is not None:
+            try:
+                self._attached_window.on_top = enabled
+            except Exception:
+                pass
+        title = getattr(self._attached_window, "title", "BetterIncognito V3")
+        linuxontop(title, enabled)
 
 class BetterIncognitoInterface:
     main_window = None
-    console_window = None
     interface_api: BetterIncognitoInterfaceAPI = None
     instance = None
 
@@ -1427,7 +1339,7 @@ class BetterIncognitoInterface:
         self._ui_server = ThreadingHTTPServer(("127.0.0.1", 0), _UIRequestHandler)
         self._ui_server.daemon_threads = True
         self._ui_server.rendered_html = rendered.encode("utf-8")
-        self._ui_server.monaco_root = os.path.join(basedir, "ui", "monaco")
+        self._ui_server.monaco_root = os.path.join(basedir, "src", "ui", "monaco")
         self._ui_thread = threading.Thread(target=self._ui_server.serve_forever, daemon=True)
         self._ui_thread.start()
         ui_url = "http://127.0.0.1:%d/index.html" % self._ui_server.server_address[1]
@@ -1443,9 +1355,6 @@ class BetterIncognitoInterface:
         )
         self.interface_api._attached_window = self.main_window
         self.main_window.events.shown += lambda: _round_window(self.main_window)
-        if sys.platform == "win32":
-            self.main_window.events.maximized += lambda: _sync_maximized(self.main_window, True)
-            self.main_window.events.restored += lambda: _sync_maximized(self.main_window, False)
         self.main_window.events.loaded += self.interface_api.consoleLoaded
         self.main_window.events.closed += self.interface_api.stopConsole
         self.main_window.events.closed += self.interface_api.stopFileWatcher
@@ -1468,15 +1377,5 @@ class BetterIncognitoInterface:
         threading.Thread(target=close, daemon=True).start()
 
     def start(self):
-        if sys.platform == "win32":
-            set_app_id = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID
-            set_app_id.argtypes = [ctypes.c_wchar_p]
-            set_app_id.restype = ctypes.c_long
-            result = set_app_id("BetterIncognito.V3")
-            if result < 0:
-                raise OSError(f"Couldn't set the taskbar application ID: HRESULT {result & 0xffffffff:#010x}")
-            icon = os.path.join(basedir, "ui", "assets", "icon.ico")
-            webview.start(debug=False, icon=icon if os.path.isfile(icon) else None)
-        else:
-            webview.start(debug=False)
+        webview.start(debug=False)
         return True
