@@ -1219,6 +1219,29 @@ class BetterIncognitoInterfaceAPI:
         }.get(str(kind).lower(), "Enum.MessageType.MessageOutput")
         self.messageHandler({"args": [str(text), type_name]})
 
+    def ConsolePrintBatch(self, entries):
+        if not isinstance(entries, list):
+            return
+        type_names = {
+            "output": "Enum.MessageType.MessageOutput",
+            "info": "Enum.MessageType.MessageInfo",
+            "warning": "Enum.MessageType.MessageWarning",
+            "error": "Enum.MessageType.MessageError",
+        }
+        with self._console_lock:
+            if self._closing:
+                return
+            added = False
+            for entry in entries[:400]:
+                if not isinstance(entry, dict):
+                    continue
+                kind = str(entry.get("kind", "output")).lower()
+                type_name = type_names.get(kind, "Enum.MessageType.MessageOutput")
+                self._console_messages.append([str(entry.get("text", "")), type_name])
+                added = True
+            if added:
+                self._scheduleConsole()
+
     def ConsoleSetTitle(self, title):
         return None
 

@@ -1106,6 +1106,22 @@ def rconsoleprint(text, kind="output"):
     return "ok"
 
 
+def rconsolelogs(entries):
+    instance = _console_instance()
+    if instance is not None and isinstance(entries, list):
+        try:
+            api = instance.interface_api
+            if hasattr(api, "ConsolePrintBatch"):
+                api.ConsolePrintBatch(entries)
+            else:
+                for entry in entries:
+                    if isinstance(entry, dict):
+                        rconsoleprint(entry.get("text", ""), entry.get("kind", "output"))
+        except Exception:
+            pass
+    return "ok"
+
+
 def rconsolesettitle(title):
     instance = _console_instance()
     if instance is not None:
@@ -1174,6 +1190,7 @@ routes = {
     "rconsoleerr": lambda body: rconsoleprint(body.get("text", ""), "error"),
     "rconsolesettitle": lambda body: rconsolesettitle(body.get("title", "")),
     "rconsoleclear": lambda body: rconsoleclear(),
+    "rconsolelogs": lambda body: rconsolelogs(body.get("entries", [])),
     "rconsoleinput": rconsoleinput,
     "queue_on_teleport": lambda body: queue_teleport(body.get("script", "")),
     "clear_teleport_queue": lambda body: clear_teleport_queue(),
