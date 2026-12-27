@@ -613,49 +613,80 @@ end, "clearqueueonteleport", "clearteleportqueue", "clear_teleport_queue")
 
 bi.addfunc("getgc", function(includetables)
 	local wanttables = includetables == true
-	local token = nil
-	local ok, result = pcall(function()
-		local base = "__bi_getgc_" .. tostring(math.random(1, 2147483647)) .. "_" .. tostring(tick and tick() or 0)
-		local prepared = bi.jsonDecode(bi.bridgePost("getgc_prepare", { tables = wanttables }, 12))
-		if type(prepared) ~= "table" or not prepared.ok then
-			local reason = type(prepared) == "table" and prepared.reason or "unknown error"
+	local hintkey = "__bi_getgc_size_" .. tostring(wanttables)
+	local base = "__bi_getgc_" .. tostring(math.random(1, 2147483647)) .. "_" .. tostring(tick and tick() or 0)
+	local hint = math.max(tonumber(bi.store[hintkey]) or 0, 0)
+	local capacity = math.max(hint + 2048, hint + math.floor(hint * 0.15))
+	if capacity < 4096 then
+		local counted = bi.jsonDecode(bi.bridgePost("getgc_prepare", { tables = wanttables }, 20))
+		if type(counted) ~= "table" or not counted.ok then
+			local reason = type(counted) == "table" and counted.reason or "unknown error"
 			error("getgc could not read the Luau heap: " .. tostring(reason), 2)
 		end
-		token = prepared.token
-		local capacity = math.max(tonumber(prepared.count) or 0, 0) + 512
-		for attempt = 1, 3 do
+		local count = math.max(tonumber(counted.count) or 0, 0)
+		capacity = math.max(count + 2048, count + math.floor(count * 0.15))
+	end
+	local size = 0
+	local ok, result = pcall(function()
+		for attempt = 1, 4 do
 			local marker = base .. "_" .. tostring(attempt)
 			local holder = table.create(capacity)
 			setmetatable(holder, { __mode = "v" })
 			holder[1] = marker
 			local filled = bi.jsonDecode(bi.bridgePost("getgc_fill", {
-				token = token,
 				marker = marker,
-			}, 12))
+				tables = wanttables,
+			}, 30))
 			if type(filled) == "table" and filled.ok then
 				if (tonumber(filled.filled) or 0) <= 0 then
 					return {}
 				end
-				rawset(bi.store, "__bi_getgc_anchor", holder)
+				size = capacity
+				bi.store[hintkey] = tonumber(filled.filled) or 0
 				return holder
 			end
 			if type(filled) == "table" and filled.need then
-				capacity = math.max(tonumber(filled.need) or 0, 0) + 512
-			else
+				local need = math.max(tonumber(filled.need) or 0, 0)
+				capacity = math.max(need + 2048, need + math.floor(need * 0.15))
+			elseif type(filled) ~= "table" or filled.reason ~= "result table was not found" then
 				local reason = type(filled) == "table" and filled.reason or "unknown error"
 				error("getgc could not populate results: " .. tostring(reason), 2)
 			end
 		end
 		error("getgc could not populate results", 2)
 	end)
-	if token ~= nil then
-		pcall(bi.bridgePost, "getgc_resume", { token = token }, 6)
-	end
-	if ok then
-		rawset(bi.store, "__bi_getgc_anchor", nil)
-	end
 	if not ok then
 		error(result, 2)
+	end
+	if size > 0 then
+		local counted, peak = pcall(collectgarbage, "count")
+		if counted and type(peak) == "number" and peak > 0 then
+			for step = 1, 600 do
+				for _ = 1, 400 do
+					table.create(64, 0)
+				end
+				local now = collectgarbage("count")
+				if type(now) ~= "number" or now < peak * 0.9 then
+					break
+				end
+				if now > peak then
+					peak = now
+				end
+			end
+		end
+		local write = 0
+		for index = 1, size do
+			local value = result[index]
+			if value ~= nil then
+				write = write + 1
+				if write ~= index then
+					result[write] = value
+				end
+			end
+		end
+		for index = write + 1, size do
+			result[index] = nil
+		end
 	end
 	return result
 end, "get_gc")

@@ -145,20 +145,30 @@ def threads(pid):
     return entries
 
 
+def threadstate(pid, tid):
+    try:
+        raw = open("/proc/%d/task/%d/stat" % (pid, tid), "r").read()
+        return raw.rsplit(")", 1)[1].strip().split()[0]
+    except (OSError, IndexError):
+        return "?"
+
+
 def threadorder(pid):
     entries = threads(pid)
     def score(entry):
         tid, state, comm = entry
         value = 0
-        if state not in ("S", "D", "I"):
-            value += 10
+        if state == "R":
+            value += 100
+        elif state not in ("S", "I", "D"):
+            value += 40
         lower = comm.lower()
         for blocked in ("main", "render", "gpu", "audio", "crash", "jni", "present"):
             if blocked in lower:
                 value += 20
                 break
         if "worker" in lower or "task" in lower:
-            value -= 2
+            value += 5
         return (value, tid)
     return [entry[0] for entry in sorted(entries, key=score)]
 
@@ -324,7 +334,7 @@ class proxysession:
         try:
             if force:
                 try:
-                    os.kill(self.parent, signal.sigstop)
+                    os.kill(self.parent, signal.SIGSTOP)
                 except Exception:
                     pass
                 try:
@@ -463,12 +473,21 @@ def proxyinvoke(mem, target, args, xmm0=None, timeout=10000):
     if not gadget:
         return (False, "the launcher syscall gadget is unavailable")
     candidates = []
-    for tid in threadorder(target_pid):
-        ns = nspids(target_pid, tid)
-        inner = ns[depth - 1] if len(ns) >= depth else tid
-        candidates.append((tid, inner))
+    def collect():
+        for tid in threadorder(target_pid):
+            if threadstate(target_pid, tid) == "R":
+                continue
+            ns = nspids(target_pid, tid)
+            inner = ns[depth - 1] if len(ns) >= depth else tid
+            candidates.append((tid, inner))
+    collect()
+    for attempt in range(30):
+        if candidates:
+            break
+        time.sleep(0.01)
+        collect()
     if not candidates:
-        return (False, "no attachable thread is available")
+        return (False, "no idle thread is available for the native call")
     session = None
     errors = []
     with lock:
@@ -633,7 +652,7 @@ def proxyinvoke(mem, target, args, xmm0=None, timeout=10000):
                             global lastreturn
                             lastreturn = signed64(after.rax)
                             break
-                        if stop_signal in (signal.sigstop, signal.SIGCHLD, signal.SIGTRAP):
+                        if stop_signal in (signal.SIGSTOP, signal.SIGCHLD, signal.SIGTRAP):
                             session.sc(sysptrace, (ptracecont, inner_tid, 0, 0), timeout=1.0)
                             continue
                         detail = "the native call stopped with signal %d at %#x" % (stop_signal, after.rip)

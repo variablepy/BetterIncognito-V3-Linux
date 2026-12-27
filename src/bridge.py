@@ -83,6 +83,7 @@ listener = {"active": False, "port": port, "container": "", "generation": 0}
 servers = []
 tp_queue = deque()
 tp_lock = threading.Lock()
+gclock = threading.Lock()
 
 
 def queue_teleport(source):
@@ -157,73 +158,69 @@ def gc_instances_batch(body):
     return json.dumps({"filled": filled})
 
 
-gcsessions = {}
-gcsessionslock = threading.Lock()
-
-
 def getgcprepare(body):
     runner = listener.get("runner")
     if runner is None or not runner.usable() or runner.root is None:
         return json.dumps({"ok": False, "count": 0, "reason": "no memory access"})
     include_tables = bool(body.get("tables", False))
-    previous = luastate.pausegc(runner.mem, runner.root, runner.offs, core=True)
-    if previous is None:
-        return json.dumps({"ok": False, "count": 0, "reason": "the Luau collector is unavailable"})
-    time.sleep(0.02)
-    try:
-        values = luastate.walkgcvalues(runner.mem, runner.root, runner.offs, include_tables=include_tables, core=True)
-    except Exception as problem:
-        luastate.resumegc(runner.mem, runner.root, runner.offs, previous, core=True)
-        return json.dumps({"ok": False, "count": 0, "reason": str(problem)})
-    token = secrets.token_hex(12)
-    with gcsessionslock:
-        gcsessions[token] = {"threshold": previous, "values": values}
-    return json.dumps({"ok": True, "count": len(values), "token": token})
+    with gclock:
+        previous = luastate.pausegc(runner.mem, runner.root, runner.offs, core=True)
+        if previous is None:
+            return json.dumps({"ok": False, "count": 0, "reason": "the Luau collector is unavailable"})
+        try:
+            time.sleep(0.02)
+            try:
+                values = luastate.walkgcvalues(runner.mem, runner.root, runner.offs, include_tables=include_tables, core=True)
+            except Exception as problem:
+                return json.dumps({"ok": False, "count": 0, "reason": str(problem)})
+            return json.dumps({"ok": True, "count": len(values)})
+        finally:
+            try:
+                luastate.resumegc(runner.mem, runner.root, runner.offs, previous, core=True)
+            except Exception:
+                pass
 
 
 def getgcfill(body):
     runner = listener.get("runner")
     if runner is None or not runner.usable() or runner.root is None:
         return json.dumps({"ok": False, "filled": 0, "reason": "no memory access"})
-    token = str(body.get("token", ""))
     marker = body.get("marker", "")
     if not isinstance(marker, str) or not marker:
         return json.dumps({"ok": False, "filled": 0, "reason": "missing marker"})
-    with gcsessionslock:
-        session = gcsessions.get(token)
-        values = list(session["values"]) if session is not None else None
-    if values is None:
-        return json.dumps({"ok": False, "filled": 0, "reason": "expired getgc session"})
-    try:
-        holder = luastate.findtablewithmarker(runner.mem, runner.root, runner.offs, marker, core=True)
-    except Exception as problem:
-        return json.dumps({"ok": False, "filled": 0, "reason": str(problem)})
-    if holder is None:
-        return json.dumps({"ok": False, "filled": 0, "reason": "result table was not found"})
-    if len(values) > holder["sizearray"]:
-        return json.dumps({"ok": False, "filled": 0, "need": len(values), "reason": "result table is too small"})
-    blob = bytearray(len(values) * 16)
-    for index, (address, tag) in enumerate(values):
-        struct.pack_into("<QII", blob, index * 16, address, 0, tag)
-    chunk_size = 65536
-    for offset in range(0, len(blob), chunk_size):
-        chunk = bytes(blob[offset:offset + chunk_size])
-        if not runner.mem.writebytes(holder["array"] + offset, chunk):
-            return json.dumps({"ok": False, "filled": offset // 16, "reason": "could not write results"})
-    return json.dumps({"ok": True, "filled": len(values)})
-
-
-def getgcresume(body):
-    runner = listener.get("runner")
-    token = str(body.get("token", ""))
-    with gcsessionslock:
-        session = gcsessions.pop(token, None)
-    if session is None:
-        return json.dumps({"ok": False, "reason": "expired getgc session"})
-    if runner is None or not runner.usable() or runner.root is None:
-        return json.dumps({"ok": False, "reason": "no memory access"})
-    ok = luastate.resumegc(runner.mem, runner.root, runner.offs, session["threshold"], core=True)
-    return json.dumps({"ok": bool(ok)})
+    include_tables = bool(body.get("tables", False))
+    with gclock:
+        previous = luastate.pausegc(runner.mem, runner.root, runner.offs, core=True)
+        if previous is None:
+            return json.dumps({"ok": False, "filled": 0, "reason": "the Luau collector is unavailable"})
+        try:
+            time.sleep(0.02)
+            try:
+                values = luastate.walkgcvalues(runner.mem, runner.root, runner.offs, include_tables=include_tables, core=True)
+            except Exception as problem:
+                return json.dumps({"ok": False, "filled": 0, "reason": str(problem)})
+            try:
+                holder = luastate.findtablewithmarker(runner.mem, runner.root, runner.offs, marker, core=True)
+            except Exception as problem:
+                return json.dumps({"ok": False, "filled": 0, "reason": str(problem)})
+            if holder is None:
+                return json.dumps({"ok": False, "filled": 0, "reason": "result table was not found"})
+            if len(values) > holder["sizearray"]:
+                return json.dumps({"ok": False, "filled": 0, "need": len(values), "reason": "result table is too small"})
+            blob = bytearray(len(values) * 16)
+            for index, (address, tag) in enumerate(values):
+                struct.pack_into("<QII", blob, index * 16, address, 0, tag)
+            chunk_size = 65536
+            for offset in range(0, len(blob), chunk_size):
+                chunk = bytes(blob[offset:offset + chunk_size])
+                if not runner.mem.writebytes(holder["array"] + offset, chunk):
+                    return json.dumps({"ok": False, "filled": offset // 16, "reason": "could not write results"})
+            return json.dumps({"ok": True, "filled": len(values)})
+        finally:
+            try:
+                luastate.resumegc(runner.mem, runner.root, runner.offs, previous, core=True)
+            except Exception:
+                pass
 
 class workspace:
     def __init__(self, root=None):
@@ -1240,7 +1237,6 @@ routes = {
     "gc_instances_batch": lambda body: gc_instances_batch(body),
     "getgc_prepare": lambda body: getgcprepare(body),
     "getgc_fill": lambda body: getgcfill(body),
-    "getgc_resume": lambda body: getgcresume(body),
 }
 
 class handler(BaseHTTPRequestHandler):
