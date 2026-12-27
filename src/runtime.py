@@ -205,7 +205,7 @@ local function flushlogs()
 	for index = 1, count do
 		batch[index] = table.remove(pendinglogs, 1)
 	end
-	local sent = pcall(bi.bridgePost, "rconsolelogs", { entries = batch }, 1.5)
+	local sent = pcall(bi.bridgePost, "consolelogs", { entries = batch }, 1.5)
 	if not sent then
 		for index = count, 1, -1 do
 			table.insert(pendinglogs, 1, batch[index])

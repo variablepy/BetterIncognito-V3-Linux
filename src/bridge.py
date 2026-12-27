@@ -1028,7 +1028,7 @@ def rconsolecreate():
     instance = _console_instance()
     if instance is not None:
         try:
-            instance.interface_api.ConsoleCreate()
+            instance.interface_api.RConsoleCreate()
         except Exception:
             pass
     return "ok"
@@ -1038,7 +1038,7 @@ def rconsoledestroy():
     instance = _console_instance()
     if instance is not None:
         try:
-            instance.interface_api.ConsoleDestroy()
+            instance.interface_api.RConsoleDestroy()
         except Exception:
             pass
     return "ok"
@@ -1048,7 +1048,7 @@ def rconsoleshow():
     instance = _console_instance()
     if instance is not None:
         try:
-            instance.interface_api.ConsoleShow()
+            instance.interface_api.RConsoleShow()
         except Exception:
             pass
     return "ok"
@@ -1059,7 +1059,7 @@ def rconsolehidden():
     if instance is None:
         return True
     try:
-        return bool(instance.interface_api.ConsoleHidden())
+        return bool(instance.interface_api.RConsoleHidden())
     except Exception:
         return True
 
@@ -1068,7 +1068,7 @@ def rconsolehide():
     instance = _console_instance()
     if instance is not None:
         try:
-            instance.interface_api.CloseConsole()
+            instance.interface_api.RConsoleHide()
         except Exception:
             pass
     return "ok"
@@ -1078,23 +1078,17 @@ def rconsoleprint(text, kind="output"):
     instance = _console_instance()
     if instance is not None:
         try:
-            instance.interface_api.ConsolePrint(str(text), kind)
+            instance.interface_api.RConsolePrint(str(text), kind)
         except Exception:
             pass
     return "ok"
 
 
-def rconsolelogs(entries):
+def consolelogs(entries):
     instance = _console_instance()
     if instance is not None and isinstance(entries, list):
         try:
-            api = instance.interface_api
-            if hasattr(api, "ConsolePrintBatch"):
-                api.ConsolePrintBatch(entries)
-            else:
-                for entry in entries:
-                    if isinstance(entry, dict):
-                        rconsoleprint(entry.get("text", ""), entry.get("kind", "output"))
+            instance.interface_api.ConsoleLogs(entries)
         except Exception:
             pass
     return "ok"
@@ -1104,7 +1098,7 @@ def rconsolesettitle(title):
     instance = _console_instance()
     if instance is not None:
         try:
-            instance.interface_api.ConsoleSetTitle(str(title))
+            instance.interface_api.RConsoleSetTitle(str(title))
         except Exception:
             pass
     return "ok"
@@ -1113,13 +1107,13 @@ def rconsolesettitle(title):
 def rconsoleinput(body):
     instance = _console_instance()
     if instance is None:
-        raise denied("rconsoleinput: console UI unavailable")
+        raise denied("rconsoleinput: RConsole UI unavailable")
     api = instance.interface_api
     operation = body.get("operation")
     if operation == "start":
-        return api.ConsoleInputStart()
+        return api.RConsoleInputStart()
     if operation == "poll":
-        return json.dumps(api.ConsoleInputPoll(body.get("id", "")))
+        return json.dumps(api.RConsoleInputPoll(body.get("id", "")))
     raise denied("rconsoleinput: invalid operation")
 
 
@@ -1127,7 +1121,7 @@ def rconsoleclear():
     instance = _console_instance()
     if instance is not None:
         try:
-            instance.interface_api.ConsoleClear()
+            instance.interface_api.RConsoleClear()
         except Exception:
             pass
     return "ok"
@@ -1166,9 +1160,10 @@ routes = {
     "rconsoleinfo": lambda body: rconsoleprint(body.get("text", ""), "info"),
     "rconsolewarn": lambda body: rconsoleprint(body.get("text", ""), "warning"),
     "rconsoleerr": lambda body: rconsoleprint(body.get("text", ""), "error"),
+    "rconsoleerror": lambda body: rconsoleprint(body.get("text", ""), "error"),
     "rconsolesettitle": lambda body: rconsolesettitle(body.get("title", "")),
     "rconsoleclear": lambda body: rconsoleclear(),
-    "rconsolelogs": lambda body: rconsolelogs(body.get("entries", [])),
+    "consolelogs": lambda body: consolelogs(body.get("entries", [])),
     "rconsoleinput": rconsoleinput,
     "queue_on_teleport": lambda body: queue_teleport(body.get("script", "")),
     "clear_teleport_queue": lambda body: clear_teleport_queue(),

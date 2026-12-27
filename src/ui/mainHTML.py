@@ -3396,6 +3396,13 @@ content=r"""
                 <div class="settings-card">
                     <div class="setting-option">
                         <div class="settings-option-info">
+                            <span class="settings-title">Show console</span>
+                            <span class="settings-description">Display the output panel below the editor.</span>
+                        </div>
+                        <button type="button" class="settings-option-button-2" id="consoleToggle" data-action="console" aria-label="Show console"></button>
+                    </div>
+                    <div class="setting-option">
+                        <div class="settings-option-info">
                             <span class="settings-title">Blur script</span>
                             <span class="settings-description">Hide code in every tab. File names and console output stay visible.</span>
                         </div>
@@ -3581,7 +3588,7 @@ content=r"""
                         {{lucide:save}}
                         <span><span>Save file</span></span>
                     </button>
-                    <button type="button" class="capsule" id="console" aria-controls="consoleDock" aria-expanded="false" aria-label="Console">{{lucide:square-terminal}}<span><span>Console</span></span></button>
+                    <button type="button" class="capsule" id="console" aria-controls="consolePanel" aria-expanded="false" aria-label="Console">{{lucide:square-terminal}}<span><span>Console</span></span></button>
                 </div>
                 <div class="status-holder">
                     <button type="button" class="capsule" id="attach" aria-label="Attach">{{lucide:plug}}<span><span>Attach</span></span></button>
@@ -8621,6 +8628,9 @@ function keepSuggestionDetailsAligned(editor) {
                     case 'reduceAnimations':
                         setAnimDuration(nextState ? '0.001s' : 'restore');
                         break;
+                    case 'console':
+                        window.setConsoleVisible(nextState, true);
+                        break;
                 }
             });
         });
@@ -8650,6 +8660,7 @@ function keepSuggestionDetailsAligned(editor) {
                 pywebview.api.topMost('disable');
                 toggleWindowResize(false);
                 setAnimDuration('restore');
+                window.setConsoleVisible(false, true);
                 if (fontSizeSlider) {
                     delete fontSizeSlider.dataset.custom;
                     fontSizeSlider.value = String(editorSettingDefaults.fontSize);
