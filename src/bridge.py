@@ -156,6 +156,75 @@ def gc_instances_batch(body):
         runner.gc_snapshot = []
     return json.dumps({"filled": filled})
 
+
+gcsessions = {}
+gcsessionslock = threading.Lock()
+
+
+def getgcprepare(body):
+    runner = listener.get("runner")
+    if runner is None or not runner.usable() or runner.root is None:
+        return json.dumps({"ok": False, "count": 0, "reason": "no memory access"})
+    include_tables = bool(body.get("tables", False))
+    previous = luastate.pausegc(runner.mem, runner.root, runner.offs, core=True)
+    if previous is None:
+        return json.dumps({"ok": False, "count": 0, "reason": "the Luau collector is unavailable"})
+    time.sleep(0.02)
+    try:
+        values = luastate.walkgcvalues(runner.mem, runner.root, runner.offs, include_tables=include_tables, core=True)
+    except Exception as problem:
+        luastate.resumegc(runner.mem, runner.root, runner.offs, previous, core=True)
+        return json.dumps({"ok": False, "count": 0, "reason": str(problem)})
+    token = secrets.token_hex(12)
+    with gcsessionslock:
+        gcsessions[token] = {"threshold": previous, "values": values}
+    return json.dumps({"ok": True, "count": len(values), "token": token})
+
+
+def getgcfill(body):
+    runner = listener.get("runner")
+    if runner is None or not runner.usable() or runner.root is None:
+        return json.dumps({"ok": False, "filled": 0, "reason": "no memory access"})
+    token = str(body.get("token", ""))
+    marker = body.get("marker", "")
+    if not isinstance(marker, str) or not marker:
+        return json.dumps({"ok": False, "filled": 0, "reason": "missing marker"})
+    with gcsessionslock:
+        session = gcsessions.get(token)
+        values = list(session["values"]) if session is not None else None
+    if values is None:
+        return json.dumps({"ok": False, "filled": 0, "reason": "expired getgc session"})
+    try:
+        holder = luastate.findtablewithmarker(runner.mem, runner.root, runner.offs, marker, core=True)
+    except Exception as problem:
+        return json.dumps({"ok": False, "filled": 0, "reason": str(problem)})
+    if holder is None:
+        return json.dumps({"ok": False, "filled": 0, "reason": "result table was not found"})
+    if len(values) > holder["sizearray"]:
+        return json.dumps({"ok": False, "filled": 0, "need": len(values), "reason": "result table is too small"})
+    blob = bytearray(len(values) * 16)
+    for index, (address, tag) in enumerate(values):
+        struct.pack_into("<QII", blob, index * 16, address, 0, tag)
+    chunk_size = 65536
+    for offset in range(0, len(blob), chunk_size):
+        chunk = bytes(blob[offset:offset + chunk_size])
+        if not runner.mem.writebytes(holder["array"] + offset, chunk):
+            return json.dumps({"ok": False, "filled": offset // 16, "reason": "could not write results"})
+    return json.dumps({"ok": True, "filled": len(values)})
+
+
+def getgcresume(body):
+    runner = listener.get("runner")
+    token = str(body.get("token", ""))
+    with gcsessionslock:
+        session = gcsessions.pop(token, None)
+    if session is None:
+        return json.dumps({"ok": False, "reason": "expired getgc session"})
+    if runner is None or not runner.usable() or runner.root is None:
+        return json.dumps({"ok": False, "reason": "no memory access"})
+    ok = luastate.resumegc(runner.mem, runner.root, runner.offs, session["threshold"], core=True)
+    return json.dumps({"ok": bool(ok)})
+
 class workspace:
     def __init__(self, root=None):
         self.root = os.path.abspath(root or paths.workspacedir())
@@ -1169,6 +1238,9 @@ routes = {
     "clear_teleport_queue": lambda body: clear_teleport_queue(),
     "gc_instances_init": lambda body: gc_instances_init(body),
     "gc_instances_batch": lambda body: gc_instances_batch(body),
+    "getgc_prepare": lambda body: getgcprepare(body),
+    "getgc_fill": lambda body: getgcfill(body),
+    "getgc_resume": lambda body: getgcresume(body),
 }
 
 class handler(BaseHTTPRequestHandler):
@@ -1469,6 +1541,39 @@ class handler(BaseHTTPRequestHandler):
                     return
                 self.send(200, text)
                 return
+            if name == "fireclickdetector":
+                runner = self.runner()
+                if runner is None:
+                    self.send(503, "the bridge has no memory access")
+                    return
+                text, failed = runner.fireclickdetector(request)
+                if failed:
+                    self.send(400, text or "the native call failed")
+                    return
+                self.send(200, text)
+                return
+            if name == "fireproximityprompt":
+                runner = self.runner()
+                if runner is None:
+                    self.send(503, "the bridge has no memory access")
+                    return
+                text, failed = runner.fireproximityprompt(request)
+                if failed:
+                    self.send(400, text or "the native call failed")
+                    return
+                self.send(200, text)
+                return
+            if name == "firetouchinterest":
+                runner = self.runner()
+                if runner is None:
+                    self.send(503, "the bridge has no memory access")
+                    return
+                text, failed = runner.firetouchinterest(request)
+                if failed:
+                    self.send(400, text or "the native call failed")
+                    return
+                self.send(200, text)
+                return
             if name == "getcustomasset":
                 runner = self.runner()
                 pid = 0
@@ -1572,6 +1677,21 @@ class bridge:
         if self.service is None:
             return ("", True)
         return self.service.scriptstate(payload)
+
+    def fireclickdetector(self, payload):
+        if self.service is None:
+            return ("the bridge is not ready", True)
+        return self.service.fireclickdetector(payload)
+
+    def fireproximityprompt(self, payload):
+        if self.service is None:
+            return ("the bridge is not ready", True)
+        return self.service.fireproximityprompt(payload)
+
+    def firetouchinterest(self, payload):
+        if self.service is None:
+            return ("the bridge is not ready", True)
+        return self.service.firetouchinterest(payload)
 
     def fill(self, name, source, chunkname=None):
         if self.mem is None or not self.mem.valid():

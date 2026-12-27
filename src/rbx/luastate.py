@@ -156,7 +156,7 @@ def vm_state(mem, root, offs, core=False):
     if not _valid_ptr(global_state):
         return None
     mainthread = mem.readptr(global_state + offs.get("GlobalState.MainThread", 0xA8))
-    raw_white = mem.readbytes(global_state + offs.get("GlobalState.CurrentWhite", 0x12), 1)
+    raw_white = mem.readbytes(global_state + offs.get("GlobalState.CurrentWhite", 0x2A), 1)
     currentwhite = raw_white[0] if raw_white else 0
     return {
         "lua_state": lua_state,
@@ -181,54 +181,258 @@ def is_module_loaded(mem, instance_addr, offs, mainthread, any_vm=False):
         return True
     return bool(_valid_ptr(mainthread) and vm == mainthread)
 
-def _iter_gc_objects(mem, global_state, offs, max_pages=4096):
-    list_next_off = offs.get("LuaPage.ListNext", 0x8)
-    page_size_off = offs.get("LuaPage.PageSize", 0x20)
-    block_size_off = offs.get("LuaPage.BlockSize", 0x24)
-    free_next_off = offs.get("LuaPage.FreeNext", 0x30)
-    busy_off = offs.get("LuaPage.BusyBlocks", 0x34)
-    flags_off = offs.get("LuaPage.Flags", 0x38)
+def gcpageheader(mem, page, offs):
     data_off = offs.get("LuaPage.Data", 0x40)
+    if data_off < 0x40:
+        data_off = 0x40
+    raw = mem.readbytes(page, data_off)
+    if len(raw) < data_off:
+        return None
+    prev = struct.unpack_from("<Q", raw, offs.get("LuaPage.Prev", 0x10))[0]
+    nxt = struct.unpack_from("<Q", raw, offs.get("LuaPage.Next", 0x18))[0]
+    listprev = struct.unpack_from("<Q", raw, offs.get("LuaPage.ListPrev", 0x0))[0]
+    listnext = struct.unpack_from("<Q", raw, offs.get("LuaPage.ListNext", 0x8))[0]
+    page_size = struct.unpack_from("<i", raw, offs.get("LuaPage.PageSize", 0x20))[0]
+    block_size = struct.unpack_from("<i", raw, offs.get("LuaPage.BlockSize", 0x24))[0]
+    free_next = struct.unpack_from("<i", raw, offs.get("LuaPage.FreeNext", 0x30))[0]
+    busy = struct.unpack_from("<i", raw, offs.get("LuaPage.BusyBlocks", 0x34))[0]
+    flags = struct.unpack_from("<i", raw, offs.get("LuaPage.Flags", 0x38))[0]
+    if not (data_off < page_size <= 0x40000):
+        return None
+    if not (8 <= block_size <= 0x10000):
+        return None
+    count = (page_size - data_off) // block_size
+    if count <= 0 or busy < 0 or busy > count:
+        return None
+    if free_next < -block_size or free_next > (count - 1) * block_size:
+        return None
+    if flags not in (0, 1):
+        return None
+    if flags == 1:
+        data = mem.readptr(page + data_off)
+    else:
+        data = page + data_off
+    if not _valid_ptr(data):
+        return None
+    return {
+        "page": page,
+        "prev": prev,
+        "next": nxt,
+        "listprev": listprev,
+        "listnext": listnext,
+        "page_size": page_size,
+        "block_size": block_size,
+        "free_next": free_next,
+        "busy": busy,
+        "flags": flags,
+        "data": data,
+        "count": count,
+    }
 
-    for page_off in (
-        offs.get("GlobalState.AllGcPages", 0x1B8),
-        offs.get("GlobalState.AllGcPagesCage", 0x4B0),
-    ):
-        if not page_off:
+
+def gcpages(mem, root, offs, core=True, max_pages=16384):
+    if not mem or root is None or not getattr(root, "addr", 0):
+        return [], 0
+    info = vm_state(mem, root, offs, core=core)
+    if info is None:
+        return [], 0
+    global_state = info.get("global", 0)
+    if not _valid_ptr(global_state):
+        return [], 0
+    array_off = offs.get("GlobalState.GcoPageArray", 0x1F0)
+    classes = offs.get("GlobalState.GcoPageClasses", 40)
+    if not array_off or not classes:
+        return [], 0
+    stack = []
+    for index in range(classes):
+        try:
+            pointer = mem.readptr(global_state + array_off + index * 8)
+        except Exception:
             continue
-        page = mem.readptr(global_state + page_off)
-        visited = set()
-        while _valid_ptr(page) and page not in visited and len(visited) < max_pages:
-            visited.add(page)
-            header = mem.readbytes(page, data_off)
-            if len(header) < data_off:
-                break
-            next_page = struct.unpack_from("<Q", header, list_next_off)[0]
-            page_size = struct.unpack_from("<i", header, page_size_off)[0]
-            block_size = struct.unpack_from("<i", header, block_size_off)[0]
-            free_next = struct.unpack_from("<i", header, free_next_off)[0]
-            busy_blocks = struct.unpack_from("<i", header, busy_off)[0]
-            flags = struct.unpack_from("<i", header, flags_off)[0]
-            if busy_blocks > 0 and block_size >= 8 and page_size > data_off and page_size <= 0x1000000:
-                block_count = (page_size - data_off) // block_size
-                if flags == 1:
-                    data = mem.readptr(page + data_off)
-                else:
-                    data = page + data_off
-                if _valid_ptr(data) and block_count > 0:
-                    length = block_count * block_size
-                    if length <= 0x800000:
-                        region = mem.readbytes(data, length)
-                        start = free_next + block_size
-                        if start < 0:
-                            start = 0
-                        if start < len(region):
-                            end = len(region) - 8
-                            for offset in range(start, end + 1, block_size):
-                                if region[offset] == LUA_TNIL:
-                                    continue
-                                yield data + offset, region, offset
-            page = next_page
+        if _valid_ptr(pointer):
+            stack.append(pointer)
+    pages = {}
+    while stack and len(pages) < max_pages:
+        page = stack.pop()
+        if not _valid_ptr(page) or page in pages:
+            continue
+        try:
+            header = gcpageheader(mem, page, offs)
+        except Exception:
+            header = None
+        if header is None:
+            continue
+        pages[page] = header
+        for link in (header["prev"], header["next"], header["listprev"], header["listnext"]):
+            if _valid_ptr(link) and link not in pages:
+                stack.append(link)
+    return list(pages.values()), info.get("currentwhite", 0)
+
+
+def itergcblocks(mem, root, offs, core=True):
+    pages, currentwhite = gcpages(mem, root, offs, core=core)
+    state = {"currentwhite": currentwhite}
+    for header in pages:
+        block_size = header["block_size"]
+        start = header["free_next"] + block_size
+        if start < 0:
+            start = 0
+        length = header["count"] * block_size - start
+        if length <= 0 or length > 0x800000:
+            continue
+        try:
+            region = mem.readbytes(header["data"] + start, length)
+        except Exception:
+            continue
+        if len(region) < length:
+            continue
+        base = header["data"] + start
+        for offset in range(0, length, block_size):
+            tag = region[offset + 1]
+            if not tag:
+                continue
+            if _is_dead(state, region[offset + 2]):
+                continue
+            yield base + offset, tag, region, offset
+
+
+def walkgcvalues(mem, root, offs, include_tables=False, core=True):
+    values = []
+    for address, tag, _region, _offset in itergcblocks(mem, root, offs, core=core):
+        if tag == 7 or tag == 8 or (include_tables and tag == 6):
+            values.append((address, tag))
+    return values
+
+
+def tableheader(mem, address, offs):
+    if not _valid_ptr(address):
+        return None
+    raw = mem.readbytes(address, 0x30)
+    if len(raw) < 0x30 or raw[1] != 6:
+        return None
+    sizearray = struct.unpack_from("<I", raw, offs.get("LuaTable.SizeArray", 0x8))[0]
+    array = struct.unpack_from("<Q", raw, offs.get("LuaTable.Array", 0x18))[0]
+    if not _valid_ptr(array):
+        return None
+    return sizearray, array
+
+
+def tablehasmarker(mem, address, marker, offs):
+    table = tableheader(mem, address, offs)
+    if table is None:
+        return None
+    sizearray, array = table
+    if sizearray < 1:
+        return None
+    raw = mem.readbytes(array, 16)
+    if len(raw) < 16:
+        return None
+    value = struct.unpack_from("<Q", raw, 0)[0]
+    tag = struct.unpack_from("<i", raw, 12)[0]
+    if tag != 5 or not _valid_ptr(value):
+        return None
+    header = mem.readbytes(value, 24)
+    if len(header) < 24 or header[1] != 5:
+        return None
+    length = struct.unpack_from("<I", header, 20)[0]
+    if length != len(marker):
+        return None
+    try:
+        data = mem.readbytes(value + 24, length)
+    except Exception:
+        return None
+    if data != marker:
+        return None
+    return {"address": address, "array": array, "sizearray": sizearray}
+
+
+def findtablewithmarker(mem, root, offs, marker, core=True):
+    if isinstance(marker, str):
+        marker = marker.encode("utf-8")
+    if not marker:
+        return None
+    candidates = set()
+    stack_off = offs.get("LuaState.Stack", 0x40)
+    stack_last_off = offs.get("LuaState.StackLast", 0x28)
+    for address, tag, _region, _offset in itergcblocks(mem, root, offs, core=core):
+        if tag != 9:
+            continue
+        try:
+            stack = mem.readptr(address + stack_off)
+            stack_last = mem.readptr(address + stack_last_off)
+        except Exception:
+            continue
+        if not _valid_ptr(stack) or not _valid_ptr(stack_last):
+            continue
+        size = stack_last - stack
+        if size <= 0 or size > 0x100000:
+            continue
+        try:
+            raw = mem.readbytes(stack, size)
+        except Exception:
+            continue
+        if len(raw) < size:
+            continue
+        for offset in range(0, size - 15, 16):
+            if struct.unpack_from("<i", raw, offset + 12)[0] != 6:
+                continue
+            value = struct.unpack_from("<Q", raw, offset)[0]
+            if _valid_ptr(value):
+                candidates.add(value)
+    for candidate in candidates:
+        try:
+            found = tablehasmarker(mem, candidate, marker, offs)
+        except Exception:
+            continue
+        if found is not None:
+            return found
+    return None
+
+
+def pausegc(mem, root, offs, core=True):
+    info = vm_state(mem, root, offs, core=core)
+    if info is None:
+        return None
+    global_state = info.get("global", 0)
+    if not _valid_ptr(global_state):
+        return None
+    threshold_off = offs.get("GlobalState.GcThreshold", 0x30)
+    disabled_off = offs.get("GlobalState.GcDisabled", 0x28)
+    try:
+        raw = mem.readbytes(global_state + threshold_off, 8)
+        disabled = mem.readbytes(global_state + disabled_off, 1)
+    except Exception:
+        return None
+    if len(raw) < 8 or len(disabled) < 1:
+        return None
+    previous = struct.unpack("<Q", raw)[0]
+    if not mem.writebytes(global_state + disabled_off, b"\x01"):
+        return None
+    if not mem.writebytes(global_state + threshold_off, b"\xff" * 8):
+        mem.writebytes(global_state + disabled_off, disabled)
+        return None
+    return previous, disabled[0]
+
+
+def resumegc(mem, root, offs, previous, core=True):
+    info = vm_state(mem, root, offs, core=core)
+    if info is None:
+        return False
+    global_state = info.get("global", 0)
+    if not _valid_ptr(global_state):
+        return False
+    threshold_off = offs.get("GlobalState.GcThreshold", 0x30)
+    disabled_off = offs.get("GlobalState.GcDisabled", 0x28)
+    try:
+        if isinstance(previous, (tuple, list)):
+            threshold, disabled = previous
+        else:
+            threshold, disabled = previous, 0
+        ok = mem.writebytes(global_state + threshold_off, struct.pack("<Q", int(threshold) & 0xFFFFFFFFFFFFFFFF))
+        ok = mem.writebytes(global_state + disabled_off, bytes([int(disabled) & 0xFF])) and ok
+        return bool(ok)
+    except Exception:
+        return False
 
 
 def _read_weak_ptr(mem, userdata_addr, offs):

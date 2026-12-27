@@ -21,6 +21,10 @@ class Offsets:
         ClassDescriptor = 0x18
         ClassName = 0x8
         ClassBase = 0x1B8
+        Primitive = 0x168
+        PrimitiveWorld = 0x200
+        TouchHandler = 0x138
+        ReportTouch = 0x62AEC0E
 
     class Players:
         LocalPlayer = 0x108
@@ -110,6 +114,15 @@ class Offsets:
     class ScriptContext:
         RequireBypass = 0xB60
 
+    class ClickDetector:
+        FireMouseClick = 0x56F197C
+        FireRightMouseClick = 0x56F1B0C
+        FireMouseHoverEnter = 0x56F2C80
+        FireMouseHoverLeave = 0x56F26F6
+
+    class ProximityPrompt:
+        Fire = 0x4EE975A
+
     class Lua:
         LuaVM_Load = 0x245547A
         auxsort = 0x24FD8C3
@@ -153,17 +166,37 @@ class Offsets:
         GcThreshold = 0x30
         TotalBytes = 0x38
         MainThread = 0xA8
-        CurrentWhite = 0x12
+        GcDisabled = 0x28
+        GcState = 0x29
+        CurrentWhite = 0x2A
         Registry = 0x620
+        GcoPageArray = 0x1F0
+        GcoPageClasses = 40
+
+    class GCObject:
+        MemCat = 0x0
+        Type = 0x1
+        Marked = 0x2
 
     class LuaPage:
+        ListPrev = 0x0
         ListNext = 0x8
+        Prev = 0x10
+        Next = 0x18
         PageSize = 0x20
         BlockSize = 0x24
+        FreeList = 0x28
         FreeNext = 0x30
         BusyBlocks = 0x34
         Flags = 0x38
         Data = 0x40
+
+    class LuaTable:
+        SizeArray = 0x8
+        Node = 0x10
+        Array = 0x18
+        Gclist = 0x20
+        Metatable = 0x28
 
     class RobloxExtraSpace:
         Script = 0x68
@@ -205,6 +238,8 @@ class Offsets:
         Env = 0x10
         LuaProto = 0x18
         CFunction = 0x28
+
+clientversion = Offsets.ClientVersion
 
 class offsets:
     def __init__(self, table=None):

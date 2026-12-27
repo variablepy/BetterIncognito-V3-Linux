@@ -1,10 +1,12 @@
 import json
+import math
 import threading
 import time
 
 from . import chunkpool
-from ..rbx import luastate
+from ..rbx import luastate, nativecall
 from ..rbx.instance import instance
+from ..update.offsets import getoffsets
 
 requestslot = "request"
 seqslot = "seq"
@@ -293,6 +295,224 @@ class service:
                     indices.append(index)
             return (json.dumps({"ok": True, "indices": indices}), False)
         return ("unknown scriptstate mode", True)
+
+    def clickrefs(self, folder_name, names=("detector", "player")):
+        if not isinstance(folder_name, str) or not folder_name:
+            return {}
+        node = self.root
+        for piece in ("CoreGui", "bihost", folder_name):
+            if not node or not node.addr:
+                return {}
+            node = node.findchild(piece)
+            if not node or not node.addr:
+                return {}
+        offs = self.offs or getoffsets()
+        value_off = offs.get("ObjectValue.Value")
+        refs = {}
+        if not value_off:
+            return refs
+        for child in node.children():
+            if child.classname() != "ObjectValue":
+                continue
+            name = child.name()
+            if name not in names:
+                continue
+            target = self.mem.readptr(child.addr + value_off)
+            if 0x10000 <= target <= 0x7FFFFFFFFFFF:
+                refs[name] = target
+        return refs
+
+    def fireclickdetector(self, payload):
+        if not isinstance(payload, dict):
+            return ("fireclickdetector: invalid request", True)
+        ident = payload.get("id", "")
+        if not isinstance(ident, str) or not ident:
+            return ("fireclickdetector: pending request is missing", True)
+        raw_event = payload.get("event", "")
+        if not isinstance(raw_event, str):
+            return ("fireclickdetector: event name expected", True)
+        names = ("MouseClick", "RightMouseClick", "MouseHoverEnter", "MouseHoverLeave")
+        event_name = {name.lower(): name for name in names}.get(raw_event.lower())
+        if event_name is None:
+            return ("fireclickdetector: invalid event name", True)
+        raw_distance = payload.get("distance", 0)
+        if isinstance(raw_distance, bool):
+            return ("fireclickdetector: finite distance expected", True)
+        try:
+            distance = float(raw_distance)
+        except (TypeError, ValueError):
+            return ("fireclickdetector: finite distance expected", True)
+        if not math.isfinite(distance):
+            return ("fireclickdetector: finite distance expected", True)
+        offs = self.offs or getoffsets()
+        rva = offs.get("ClickDetector.Fire" + event_name)
+        if rva <= 0:
+            return (f"missing ClickDetector.Fire{event_name} offset", True)
+        if self.mem is None or not self.mem.valid():
+            return ("fireclickdetector: roblox is not attached", True)
+        base = getattr(self.mem, "base", 0) or 0
+        if not base:
+            return ("fireclickdetector: the Roblox module base is unavailable", True)
+        size = getattr(self.mem, "size", 0) or 0
+        if size and not (0 < rva < size):
+            return (
+                "fireclickdetector: the ClickDetector function offset is outside the module",
+                True,
+            )
+        refs = self.clickrefs(ident)
+        detector = refs.get("detector", 0)
+        player = refs.get("player", 0)
+        if not detector or not player:
+            return (
+                "fireclickdetector: pending ClickDetector reference is unavailable",
+                True,
+            )
+        if instance(self.mem, offs, detector).classname() != "ClickDetector":
+            return ("fireclickdetector: ClickDetector is no longer available", True)
+        if instance(self.mem, offs, player).classname() != "Player":
+            return ("fireclickdetector: LocalPlayer is no longer available", True)
+        if event_name == "MouseHoverEnter":
+            parent = instance(self.mem, offs, detector).parent()
+            parent_address = getattr(parent, "addr", 0) if parent else 0
+            if not parent_address:
+                return ("fireclickdetector: ClickDetector parent is unavailable", True)
+            ok, detail = nativecall.callclick(
+                self.mem,
+                base + rva,
+                detector,
+                distance,
+                player,
+                hover=True,
+                parent=parent_address,
+                hover_enter=True,
+            )
+        else:
+            hover = event_name == "MouseHoverLeave"
+            ok, detail = nativecall.callclick(
+                self.mem,
+                base + rva,
+                detector,
+                distance,
+                player,
+                hover=hover,
+            )
+        if not ok:
+            return ("fireclickdetector: " + detail, True)
+        return ("1", False)
+
+    def fireproximityprompt(self, payload):
+        if not isinstance(payload, dict):
+            return ("fireproximityprompt: invalid request", True)
+        ident = payload.get("id", "")
+        if not isinstance(ident, str) or not ident:
+            return ("fireproximityprompt: pending request is missing", True)
+        offs = self.offs or getoffsets()
+        rva = offs.get("ProximityPrompt.Fire")
+        if rva <= 0:
+            return ("missing ProximityPrompt.Fire offset", True)
+        if self.mem is None or not self.mem.valid():
+            return ("fireproximityprompt: roblox is not attached", True)
+        base = getattr(self.mem, "base", 0) or 0
+        if not base:
+            return ("fireproximityprompt: the Roblox module base is unavailable", True)
+        size = getattr(self.mem, "size", 0) or 0
+        if size and not (0 < rva < size):
+            return (
+                "fireproximityprompt: the ProximityPrompt function offset is outside the module",
+                True,
+            )
+        refs = self.clickrefs(ident, ("prompt",))
+        prompt = refs.get("prompt", 0)
+        if not prompt:
+            return (
+                "fireproximityprompt: pending ProximityPrompt reference is unavailable",
+                True,
+            )
+        if instance(self.mem, offs, prompt).classname() != "ProximityPrompt":
+            return ("fireproximityprompt: ProximityPrompt is no longer available", True)
+        ok, detail = nativecall.callproximityprompt(
+            self.mem,
+            base + rva,
+            prompt,
+        )
+        if not ok:
+            return ("fireproximityprompt: " + detail, True)
+        return ("1", False)
+
+    def firetouchinterest(self, payload):
+        if not isinstance(payload, dict):
+            return ("firetouchinterest: invalid request", True)
+        ident = payload.get("id", "")
+        if not isinstance(ident, str) or not ident:
+            return ("firetouchinterest: pending request is missing", True)
+        raw_state = payload.get("state", 0)
+        if isinstance(raw_state, bool):
+            raw_state = int(raw_state)
+        if not isinstance(raw_state, int) or raw_state not in (0, 1):
+            return ("firetouchinterest: touch state must be 0 or 1", True)
+        offs = self.offs or getoffsets()
+        primitive_off = offs.get("Instance.Primitive")
+        world_off = offs.get("Instance.PrimitiveWorld")
+        handler_off = offs.get("Instance.TouchHandler")
+        if primitive_off <= 0 or world_off <= 0 or handler_off <= 0:
+            return ("missing Instance touch offsets", True)
+        if self.mem is None or not self.mem.valid():
+            return ("firetouchinterest: roblox is not attached", True)
+        base = getattr(self.mem, "base", 0) or 0
+        if not base:
+            return ("firetouchinterest: the Roblox module base is unavailable", True)
+        size = getattr(self.mem, "size", 0) or 0
+        refs = self.clickrefs(ident, ("part1", "part2"))
+        first = refs.get("part1", 0)
+        second = refs.get("part2", 0)
+        if not first or not second:
+            return (
+                "firetouchinterest: pending BasePart reference is unavailable",
+                True,
+            )
+        if first == second:
+            return ("firetouchinterest: two different BaseParts are required", True)
+        if (
+            instance(self.mem, offs, first).classname() == ""
+            or instance(self.mem, offs, second).classname() == ""
+        ):
+            return ("firetouchinterest: BasePart is no longer available", True)
+        first_primitive = self.mem.readptr(first + primitive_off)
+        second_primitive = self.mem.readptr(second + primitive_off)
+        if not (
+            0x10000 <= first_primitive <= 0x7FFFFFFFFFFF
+            and 0x10000 <= second_primitive <= 0x7FFFFFFFFFFF
+        ):
+            return ("firetouchinterest: parts have no active physics primitive", True)
+        first_world = self.mem.readptr(first_primitive + world_off)
+        second_world = self.mem.readptr(second_primitive + world_off)
+        if not (
+            0x10000 <= first_world <= 0x7FFFFFFFFFFF
+            and 0x10000 <= second_world <= 0x7FFFFFFFFFFF
+        ):
+            return ("firetouchinterest: parts have no active physics world", True)
+        if first_world != second_world:
+            return ("firetouchinterest: parts belong to different physics worlds", True)
+        handler = self.mem.readptr(first_world + handler_off)
+        if not 0x10000 <= handler <= 0x7FFFFFFFFFFF:
+            return ("firetouchinterest: the touch handler is unavailable", True)
+        vtable = self.mem.readptr(handler)
+        if not 0x10000 <= vtable <= 0x7FFFFFFFFFFF:
+            return ("firetouchinterest: the touch handler is unavailable", True)
+        target = self.mem.readptr(vtable)
+        if target <= base or (size and target >= base + size):
+            return ("firetouchinterest: the touch handler is unavailable", True)
+        ok, detail = nativecall.calltouch(
+            self.mem,
+            target,
+            handler,
+            first_primitive,
+            second_primitive,
+            raw_state,
+        )
+        if not ok:
+            return ("firetouchinterest: " + detail, True)
+        return ("1", False)
 
     def runoperation(self, operation, payload):
         if operation == "request":

@@ -7,7 +7,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from .update.offsets import getoffsets
+from .update.offsets import clientversion, getoffsets
 from .rbx.mem import memory
 from .rbx.instance import instance
 from .rbx.attach import attachment
@@ -1133,6 +1133,18 @@ class runtime:
 
     def startbridge(self):
         from . import bridge
+
+        offs = getoffsets()
+        for event in ("MouseClick", "RightMouseClick", "MouseHoverEnter", "MouseHoverLeave"):
+            name = "Fire" + event
+            if offs.get("ClickDetector." + name) <= 0:
+                return (False, f"missing ClickDetector.{name} for {clientversion}")
+        if offs.get("ProximityPrompt.Fire") <= 0:
+            return (False, f"missing ProximityPrompt.Fire for {clientversion}")
+        if offs.get("Instance.Primitive") <= 0 or offs.get("Instance.PrimitiveWorld") <= 0:
+            return (False, f"missing Instance physics offsets for {clientversion}")
+        if offs.get("Instance.TouchHandler") <= 0:
+            return (False, f"missing Instance.TouchHandler for {clientversion}")
 
         if self.runner is not None:
             runner_pid = getattr(getattr(self.runner, "mem", None), "pid", 0)

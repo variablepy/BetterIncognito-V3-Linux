@@ -3953,7 +3953,12 @@ const executorGlobalFunctions = [
     ['consolewarn', 'consolewarn(text)', 'Alias of `rconsolewarn(text)`. Writes a warning to the console.'],
     ['consoleerr', 'consoleerr(text)', 'Alias of `rconsoleerr(text)`. Writes an error to the console.'],
     ['consolesettitle', 'consolesettitle(title)', 'Alias of `rconsolesettitle(title)`. Sets the console window title.'],
-    ['consoleclear', 'consoleclear()', 'Alias of `rconsoleclear()`. Clears the console output.']
+    ['consoleclear', 'consoleclear()', 'Alias of `rconsoleclear()`. Clears the console output.'],
+    ['fireclickdetector', 'fireclickdetector(clickdetector, distance, eventName)', 'Fires a `ClickDetector` event. `distance` defaults to `0`, `eventName` defaults to `"MouseClick"`, and valid events are `MouseClick`, `RightMouseClick`, `MouseHoverEnter`, and `MouseHoverLeave`.'],
+    ['fire_click_detector', 'fire_click_detector(clickdetector, distance, eventName)', 'Alias of `fireclickdetector(...)`. Fires a `ClickDetector` event.'],
+    ['fireproximityprompt', 'fireproximityprompt(prompt)', 'Triggers a `ProximityPrompt` natively for the local player.'],
+    ['firetouchinterest', 'firetouchinterest(part1, part2, toggle)', 'Fires or ends a touch between two `BasePart` instances natively. Pass `false`/`0` for `Touched` or `true`/`1` for `TouchEnded`.'],
+    ['compareinstances', 'compareinstances(instance1, instance2)', 'Returns `true` when both arguments reference the same `Instance`.', '`boolean`']
 ];
 
 function addGlobalName(name, kind, detail, doc, merge) {
