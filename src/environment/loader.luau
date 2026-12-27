@@ -47,12 +47,17 @@ local exported = setmetatable({}, {
 
 bi.exported = exported
 
-function bi.addfunc(name, value)
+function bi.addfunc(name, value, ...)
 	if type(value) == "function" then
 		bi.executorclosures[value] = true
 	end
 	rawset(bi.store, name, value)
 	rawset(realenv, name, value)
+	for index = 1, select("#", ...) do
+		local alias = select(index, ...)
+		rawset(bi.store, alias, value)
+		rawset(realenv, alias, value)
+	end
 end
 
 function bi.getfunc(name)
