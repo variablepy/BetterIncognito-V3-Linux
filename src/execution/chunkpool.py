@@ -1,4 +1,5 @@
 import hashlib
+import os
 import threading
 
 from . import bytecode
@@ -14,6 +15,7 @@ digestsize = 16
 containersize = _offs.get("ByteCode.Size", 0x50)
 modulecachefield = _offs.get("ModuleScript.State", 0x128)
 flagfield = _offs.get("ModuleScript.Flag", 0x120)
+moduleotherfield = _offs.get("ModuleScript.Others")
 cachefields = (0x130, 0x138, 0x140)
 padbytes = 16
 holderpath = ("CoreGui", "bihost")
@@ -72,7 +74,7 @@ def installnode(mem, node, blob):
         if mem.readbytes(buffer, len(blob)) != blob:
             return (False, "payload readback mismatch")
 
-        digest = hashlib.blake2b(blob, digest_size=digestsize).digest()
+        digest = hashlib.blake2b(blob + os.urandom(16), digest_size=digestsize).digest()
         writes = [
             (container + containerdigest, digest),
             (container + 0x10, b"\x00" * 8),
@@ -91,7 +93,11 @@ def installnode(mem, node, blob):
         if not mem.writeptr(node.addr + containeroffset, container):
             return (False, "container pointer write failed")
 
-        if not mem.writeptr(node.addr + modulecachefield, 0):
+        cacheend = moduleotherfield if moduleotherfield and moduleotherfield > modulecachefield else modulecachefield + 0x28
+        cachelength = cacheend - modulecachefield
+        if cachelength <= 0 or cachelength > 0x100:
+            cachelength = 0x28
+        if not mem.writebytes(node.addr + modulecachefield, b"\x00" * cachelength):
             return (False, "cache reset failed")
 
         flagword = mem.readptr(node.addr + flagfield)
@@ -146,7 +152,7 @@ class pool:
         if not slots:
             return (False, "holder is not present in the datamodel")
 
-        raw = bytecode.compilewrapped(source, 1, 1)
+        raw = bytecode.compilewrapped(source, 2, 1)
         if not raw:
             return (False, bytecode.formaterror(chunkname, ""))
 

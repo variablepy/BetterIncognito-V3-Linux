@@ -161,6 +161,12 @@ class Offsets:
         Stack = 0x40
         BaseCi = 0x50
         GlobalsTable = 0x68
+        Ci = 0x30
+        EndCi = 0x48
+        GcList = 0x10
+        OpenUpval = 0x70
+        StackSize = 0x80
+        SizeCI = 0x84
 
     class GlobalState:
         GcThreshold = 0x30
@@ -172,10 +178,16 @@ class Offsets:
         Registry = 0x620
         GcoPageArray = 0x1F0
         GcoPageClasses = 40
+        Gray = 0x10
+        Weak = 0x18
+        GrayAgain = 0x20
 
     class GCObject:
         MemCat = 0x0
         Type = 0x1
+        Marked = 0x2
+
+    class LuaObject:
         Marked = 0x2
 
     class LuaPage:
@@ -197,6 +209,8 @@ class Offsets:
         Array = 0x18
         Gclist = 0x20
         Metatable = 0x28
+        GcList = 0x20
+        Size = 0x30
 
     class RobloxExtraSpace:
         Script = 0x68
@@ -213,12 +227,14 @@ class Offsets:
         NResults = 0x28
         Flags = 0x2C
         Size = 0x30
+        Func = 0x10
 
     class TValue:
         Value = 0x0
         Extra = 0x8
         Tag = 0xC
         Size = 0x10
+        Type = 0xC
         TagNil = 0x0
         TagBoolean = 0x1
         TagLightUserdata = 0x2
@@ -238,6 +254,53 @@ class Offsets:
         Env = 0x10
         LuaProto = 0x18
         CFunction = 0x28
+        NuPvalues = 0x5
+        Preload = 0x6
+        GcList = 0x8
+        Proto = 0x18
+        UpRefs = 0x20
+        DebugName = 0x18
+        Cont = 0x20
+        CUpvalues = 0x30
+
+    class Proto:
+        IsVararg = 0x5
+        MaxStackSize = 0x3
+        Nups = 0x6
+        Flags = 0x7
+        NumParams = 0x4
+        Children = 0x90
+        LineInfo = 0x10
+        GcList = 0x88
+        DebugName = 0x48
+        Constants = 0x60
+        Code = 0x68
+        Source = 0x8
+        LineDefined = 0xB0
+        SizeK = 0xA8
+        SizeCode = 0xB4
+        SizeChildren = 0x9C
+        SizeUpvalues = 0xA0
+        SizeLineInfo = 0xAC
+        AbsLineInfo = 0x70
+        Upvalues = 0x78
+        CodeEntry = 0x80
+        Execcount = 0x20
+        UserData = 0x28
+        Size = 0xF0
+
+    class UpVal:
+        Value = 0x8
+        OwnValue = 0x10
+        Size = 0x28
+
+    class TString:
+        Length = 0x14
+        Data = 0x18
+
+    class TaskScheduler:
+        Pointer = 0x7ABF738
+        MaxFPS = 0xB8
 
 clientversion = Offsets.ClientVersion
 

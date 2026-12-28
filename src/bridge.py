@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import math
 import os
 import secrets
 import shutil
@@ -83,7 +84,8 @@ listener = {"active": False, "port": port, "container": "", "generation": 0}
 servers = []
 tp_queue = deque()
 tp_lock = threading.Lock()
-gclock = threading.Lock()
+gc_collect_lock = threading.RLock()
+gclock = gc_collect_lock
 
 
 def queue_teleport(source):
@@ -221,6 +223,27 @@ def getgcfill(body):
                 luastate.resumegc(runner.mem, runner.root, runner.offs, previous, core=True)
             except Exception:
                 pass
+
+
+def debug_call(operation, body):
+    if not isinstance(body, dict):
+        raise ValueError("debug: invalid request")
+    runner = listener.get("runner")
+    if runner is None or not runner.usable() or runner.root is None:
+        raise ValueError("debug: the bridge is not attached")
+    mem = runner.mem
+    root = runner.root
+    offs = runner.offs
+    if mem is None or not mem.valid() or not getattr(root, "addr", 0):
+        raise ValueError("debug: the bridge is not attached")
+    with gc_collect_lock:
+        try:
+            return operation(mem, root, offs, body)
+        except ValueError:
+            raise
+        except Exception as problem:
+            raise ValueError("debug: " + str(problem)) from problem
+
 
 class workspace:
     def __init__(self, root=None):
@@ -1208,6 +1231,52 @@ def rconsoleclear():
     return "ok"
 
 
+def fpscap_address(runner):
+    mem = getattr(runner, "mem", None)
+    offs = getattr(runner, "offs", None)
+    if mem is None or offs is None:
+        raise ValueError("the bridge has no memory access")
+    pointer = offs.get("TaskScheduler.Pointer")
+    offset = offs.get("TaskScheduler.MaxFPS")
+    if not pointer or not offset:
+        raise ValueError("the taskscheduler offsets are missing")
+    base = getattr(mem, "base", 0) or 0
+    scheduler = mem.readptr(base + pointer) if base else 0
+    if not scheduler:
+        raise ValueError("the taskscheduler is not ready")
+    return scheduler + offset
+
+
+def getfpscap():
+    runner = listener.get("runner")
+    if runner is None:
+        raise ValueError("the bridge has no memory access")
+    address = fpscap_address(runner)
+    raw = runner.mem.readbytes(address, 8)
+    if len(raw) < 8:
+        raise ValueError("the fps cap is not readable")
+    delay = struct.unpack("<d", raw)[0]
+    if not math.isfinite(delay) or delay <= 0:
+        return "0"
+    return str(1.0 / delay)
+
+
+def setfpscap(fps):
+    runner = listener.get("runner")
+    if runner is None:
+        raise ValueError("the bridge has no memory access")
+    if isinstance(fps, bool) or not isinstance(fps, (int, float)):
+        raise ValueError("setfpscap: expected a number")
+    fps = float(fps)
+    if not math.isfinite(fps) or fps < 0:
+        raise ValueError("setfpscap: expected a non-negative finite number")
+    address = fpscap_address(runner)
+    delay = 1.0 / fps if fps > 0 else 0.0
+    if not runner.mem.writebytes(address, struct.pack("<d", delay)):
+        raise ValueError("the fps cap could not be written")
+    return "ok"
+
+
 routes = {
     "readfile": lambda body: base64.b64encode(vault.readfile(body.get("path", ""))).decode("ascii"),
     "writefile": lambda body: "ok" if vault.writefile(body.get("path", ""), base64.b64decode(body.get("data", "")) if body.get("encoding") == "base64" else body.get("data", "")) else "fail",
@@ -1253,6 +1322,15 @@ routes = {
     "gc_instances_batch": lambda body: gc_instances_batch(body),
     "getgc_prepare": lambda body: getgcprepare(body),
     "getgc_fill": lambda body: getgcfill(body),
+    "debug_nups": lambda body: debug_call(luastate.debug_nups, body),
+    "debug_upvalue": lambda body: debug_call(luastate.debug_upvalue, body),
+    "debug_constants": lambda body: debug_call(luastate.debug_constants, body),
+    "debug_constant": lambda body: debug_call(luastate.debug_constant, body),
+    "debug_proto": lambda body: debug_call(luastate.debug_proto, body),
+    "debug_stack": lambda body: debug_call(luastate.debug_stack, body),
+    "debug_source": lambda body: debug_call(luastate.debug_source, body),
+    "getfpscap": lambda body: getfpscap(),
+    "setfpscap": lambda body: setfpscap(body.get("fps")),
 }
 
 class handler(BaseHTTPRequestHandler):
@@ -1493,7 +1571,7 @@ class handler(BaseHTTPRequestHandler):
                     return
                 self.send(200, "ok")
                 return
-            raw = bytecode.compilewrapped(source, 1, 1)
+            raw = bytecode.compilewrapped(source, 2, 1)
             if not raw:
                 self.send(422, bytecode.formaterror("", name))
                 return
@@ -1717,7 +1795,7 @@ class bridge:
         node = holder.findchild(name)
         if node is None or not node.addr:
             return (False, "the listener did not create " + name)
-        raw = bytecode.compilewrapped(source, 1, 1)
+        raw = bytecode.compilewrapped(source, 2, 1)
         if not raw:
             return (False, bytecode.formaterror(chunkname or "", name))
         blob = bytecode.buildblob(raw)

@@ -59,3 +59,14 @@ bi.addfunc("setfflag", function(flag, value)
 	end
 end, "set_fflag")
 
+bi.addfunc("setfpscap", function(fps)
+	if type(fps) ~= "number" or fps ~= fps or fps < 0 or fps >= math.huge then
+		error("invalid argument #1 to 'setfpscap' (non-negative number expected)", 2)
+	end
+	bi.bridgePost("setfpscap", { fps = fps })
+end, "set_fps_cap")
+
+bi.addfunc("getfpscap", function()
+	return tonumber(bi.bridgePost("getfpscap")) or 0
+end, "get_fps_cap")
+
