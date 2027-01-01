@@ -308,6 +308,31 @@ class Offsets:
         Pointer = 0x7ABF738
         MaxFPS = 0xB8
 
+    class RakNet:
+        TransportSend = 0x55BE12E
+        ConnectionSend = 0x6427B06
+        PeerSend = 0x443C752
+        ClientReceive = 0x63F0E14
+        BitStreamVtable = 0x7020628
+        NetworkStreamVtable = 0x6F0AC08
+        TransportVtable = 0x71251C0
+        PeerVtable = 0x701F080
+        ReceiveVtable = 0x73129E8
+        BitStreamBits = 0xC
+        BitStreamData = 0x18
+        BitStreamSize = 0x20
+        SendVtableSlot = 7
+        PeerVtableSlot = 29
+        ReceiveVtableSlot = 0x18
+        ConnectionReceiveSlot = 0xB8
+        ReplicatorReceiveSlot = 0x2C0
+        ClientVtable = 0x73126F8
+        ReplicatorVtable = 0x7311588
+        ClientReplicator = 0xEE8
+        ClientReplicatorAlt = 0xEF0
+        ReplicatorConnection = 0x108
+        RecvDispatch = 0x6401BF2
+
 clientversion = Offsets.ClientVersion
 
 class offsets:

@@ -113,6 +113,550 @@ def clear_teleport_queue():
     return "ok"
 
 
+class raknetqueue:
+    def __init__(self):
+        self.lock = threading.Condition()
+        self.items = deque()
+        self.decisions = {}
+        self.counter = 0
+        self.connected = True
+        self.suppressed = {}
+        self.generation = None
+        self.maxitems = 1024
+        self.startedkey = None
+        self.lastrefresh = 0.0
+        self.error = ""
+
+    def generationcheck(self, generation):
+        if generation is None:
+            return
+        value = str(generation)
+        if self.generation == value:
+            return
+        if self.generation is not None:
+            with self.lock:
+                self.items.clear()
+                self.decisions.clear()
+                self.suppressed.clear()
+                self.lock.notify_all()
+        self.generation = value
+
+    def suppress(self, data):
+        digest = hashlib.sha1(data).hexdigest()
+        with self.lock:
+            entry = self.suppressed.get(digest)
+            count = 1
+            if entry is not None and entry[1] > time.monotonic():
+                count = entry[0] + 1
+            self.suppressed[digest] = [count, time.monotonic() + 0.5]
+        return digest
+
+    def unsuppress(self, digest):
+        with self.lock:
+            entry = self.suppressed.get(digest)
+            if entry is None:
+                return
+            if entry[0] <= 1:
+                self.suppressed.pop(digest, None)
+            else:
+                entry[0] -= 1
+
+    def dropcheck(self, data):
+        digest = hashlib.sha1(data).hexdigest()
+        with self.lock:
+            entry = self.suppressed.get(digest)
+            if entry is None:
+                return False
+            if entry[1] <= time.monotonic():
+                self.suppressed.pop(digest, None)
+                return False
+            if entry[0] <= 1:
+                self.suppressed.pop(digest, None)
+            else:
+                entry[0] -= 1
+            return True
+
+    def offer(self, direction, data, packetid=None, priority=None, reliability=None, token=None):
+        if isinstance(data, str):
+            try:
+                data = data.encode("latin-1")
+            except UnicodeEncodeError:
+                data = data.encode("utf-8")
+        elif isinstance(data, (bytearray, memoryview)):
+            data = bytes(data)
+        if not isinstance(data, bytes):
+            data = b""
+        if self.dropcheck(data):
+            return None
+        valueid = None
+        if packetid is not None and not isinstance(packetid, bool):
+            try:
+                valueid = int(packetid)
+            except Exception:
+                valueid = None
+        text = str(direction).lower()
+        if direction is True or text in ("send", "out", "outgoing", "write", "true", "1"):
+            way = "send"
+        else:
+            way = "receive"
+        with self.lock:
+            if token is None:
+                self.counter += 1
+                token = self.counter
+            else:
+                try:
+                    token = int(token)
+                except Exception:
+                    token = str(token)
+            event = {
+                "token": token,
+                "direction": way,
+                "id": valueid,
+                "priority": priority,
+                "reliability": reliability,
+                "data": data,
+            }
+            self.items.append(event)
+            while len(self.items) > self.maxitems:
+                self.items.popleft()
+            self.lock.notify_all()
+        return event
+
+    def take(self, maxcount=512, timeout=0.0):
+        with self.lock:
+            if not self.items and timeout > 0:
+                self.lock.wait(timeout)
+            taken = []
+            while self.items and len(taken) < maxcount:
+                taken.append(self.items.popleft())
+            return taken
+
+    def decide(self, token, blocked):
+        with self.lock:
+            self.decisions[token] = {"blocked": bool(blocked), "time": time.monotonic()}
+            if len(self.decisions) > 4096:
+                oldest = next(iter(self.decisions))
+                self.decisions.pop(oldest, None)
+            self.lock.notify_all()
+
+    def decision(self, token, timeout=0.0):
+        deadline = time.monotonic() + max(0.0, timeout)
+        with self.lock:
+            while True:
+                value = self.decisions.get(token)
+                if value is not None:
+                    return value["blocked"]
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return None
+                self.lock.wait(remaining)
+
+    def clear(self):
+        with self.lock:
+            self.items.clear()
+            self.decisions.clear()
+            self.suppressed.clear()
+            self.lock.notify_all()
+
+    def reset(self):
+        self.clear()
+        self.generation = None
+        self.connected = True
+        self.error = ""
+
+
+rakqueue = raknetqueue()
+
+
+def rakhookmodule():
+    try:
+        from .rbx import hooks as module
+        return module
+    except Exception:
+        return None
+
+
+def rakfield(item, names, default=None):
+    if isinstance(item, dict):
+        for name in names:
+            if name in item and item[name] is not None:
+                return item[name]
+        return default
+    for name in names:
+        value = getattr(item, name, None)
+        if value is not None:
+            return value
+    return default
+
+
+def rakdecode(value, encoding=None):
+    if value is None:
+        return b""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value)
+    if isinstance(value, str):
+        if encoding == "base64":
+            try:
+                return base64.b64decode(value)
+            except Exception:
+                return b""
+        try:
+            return value.encode("latin-1")
+        except UnicodeEncodeError:
+            return value.encode("utf-8")
+    if isinstance(value, (list, tuple)):
+        try:
+            return bytes(value)
+        except Exception:
+            return b""
+    return b""
+
+
+def raknormitem(item):
+    directionnames = ("send", "receive", "out", "outgoing", "in", "incoming")
+    if isinstance(item, (tuple, list)):
+        if not item:
+            return None
+        direction = "receive"
+        packetid = None
+        priority = None
+        reliability = None
+        token = None
+        if len(item) >= 2 and isinstance(item[0], str) and item[0].lower() in directionnames:
+            direction = item[0]
+            data = item[1]
+            if len(item) > 2:
+                packetid = item[2]
+        else:
+            data = item[-1]
+            if len(item) >= 2 and isinstance(item[0], int) and not isinstance(item[0], bool):
+                packetid = item[0]
+        data = rakdecode(data)
+    else:
+        direction = rakfield(item, ("direction", "dir", "kind", "way"), "receive")
+        data = rakfield(item, ("data", "payload", "bytes", "buffer", "body", "raw"))
+        if data is None:
+            encoded = rakfield(item, ("data64", "base64", "b64"))
+            data = rakdecode(encoded, "base64") if encoded is not None else b""
+        else:
+            data = rakdecode(data, rakfield(item, ("encoding", "codec")))
+        packetid = rakfield(item, ("id", "packetid", "pid"))
+        priority = rakfield(item, ("priority", "prio"))
+        reliability = rakfield(item, ("reliability", "reliable"))
+        token = rakfield(item, ("token", "seq", "sequence", "index"))
+    return {
+        "direction": direction,
+        "data": data,
+        "packetid": packetid,
+        "priority": priority,
+        "reliability": reliability,
+        "token": token,
+    }
+
+
+def raksyncpending():
+    module = rakhookmodule()
+    if module is None:
+        return
+    pull = getattr(module, "pending", None)
+    if pull is None:
+        pull = getattr(module, "drain", None)
+    if pull is None:
+        return
+    try:
+        items = pull()
+    except Exception as issue:
+        rakqueue.error = str(issue)
+        return
+    if items is None:
+        return
+    if isinstance(items, dict):
+        inner = items.get("events")
+        if inner is not None and not isinstance(inner, dict):
+            items = inner
+        elif isinstance(inner, dict):
+            items = list(inner.values())
+        else:
+            items = list(items.values())
+    count = 0
+    for item in items:
+        count += 1
+        if count > 1024:
+            break
+        try:
+            event = raknormitem(item)
+        except Exception:
+            event = None
+        if event is None:
+            continue
+        rakqueue.offer(event["direction"], event["data"], event["packetid"], event["priority"], event["reliability"], event["token"])
+
+
+def rakensurehooks(runner):
+    module = rakhookmodule()
+    if module is None or runner is None:
+        return
+    start = getattr(module, "start", None)
+    if start is None:
+        start = getattr(module, "install", None)
+    if start is None:
+        return
+    mem = getattr(runner, "mem", None)
+    root = getattr(runner, "root", None)
+    offs = getattr(runner, "offs", None)
+    key = (id(mem), getattr(root, "addr", 0) or 0)
+    if rakqueue.startedkey == key:
+        return
+    try:
+        import inspect
+        count = len(inspect.signature(start).parameters)
+    except Exception:
+        count = 3
+    try:
+        if count == 0:
+            result = start()
+        elif count == 1:
+            result = start(mem)
+        elif count == 2:
+            result = start(mem, root)
+        else:
+            result = start(mem, root, offs)
+        if result is False:
+            rakqueue.error = "the raknet hooks refused to start"
+            return
+        rakqueue.startedkey = key
+        rakqueue.error = ""
+    except Exception as issue:
+        rakqueue.error = str(issue)
+
+
+def rakrefreshhooks(runner):
+    module = rakhookmodule()
+    if module is None or runner is None:
+        return
+    fn = getattr(module, "refresh", None)
+    if fn is None:
+        return
+    now = time.monotonic()
+    if now - rakqueue.lastrefresh < 0.75:
+        return
+    rakqueue.lastrefresh = now
+    try:
+        fn(getattr(runner, "mem", None), getattr(runner, "root", None), getattr(runner, "offs", None))
+    except Exception as issue:
+        rakqueue.error = str(issue)
+
+
+def rakhookdecide(token, blocked):
+    module = rakhookmodule()
+    if module is None:
+        return
+    fn = getattr(module, "decide", None)
+    if fn is None:
+        return
+    try:
+        fn(token, blocked)
+    except TypeError:
+        try:
+            fn(token=token, blocked=blocked)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+def rakinjectreceive(data):
+    module = rakhookmodule()
+    if module is None:
+        return False
+    fn = getattr(module, "injectreceive", None)
+    if fn is None:
+        fn = getattr(module, "receivepacket", None)
+    if fn is None:
+        return False
+    try:
+        result = fn(data)
+    except Exception as issue:
+        rakqueue.error = str(issue)
+        return False
+    if result is False:
+        return False
+    if isinstance(result, tuple) and result and result[0] is False:
+        return False
+    return True
+
+
+def raksendpacket(data):
+    module = rakhookmodule()
+    if module is None:
+        return False
+    fn = getattr(module, "sendpacket", None)
+    if fn is None:
+        return False
+    try:
+        result = fn(data)
+    except Exception as issue:
+        rakqueue.error = str(issue)
+        return False
+    if result is False:
+        return False
+    if isinstance(result, tuple) and result and result[0] is False:
+        return False
+    return True
+
+
+def rakstophooks():
+    module = rakhookmodule()
+    if module is None:
+        return
+    fn = getattr(module, "stop", None)
+    if fn is None:
+        return
+    try:
+        fn()
+    except Exception:
+        pass
+
+
+def rakoffer(direction, data, packetid=None, priority=None, reliability=None, token=None):
+    return rakqueue.offer(direction, data, packetid, priority, reliability, token)
+
+
+def raktake(maxcount=512, timeout=0.0):
+    return rakqueue.take(maxcount, timeout)
+
+
+def rakdecision(token, blocked):
+    rakqueue.decide(token, blocked)
+    rakhookdecide(token, blocked)
+
+
+def rakwait(token, timeout=0.0):
+    return rakqueue.decision(token, timeout)
+
+
+def raknetpoll(body):
+    if not isinstance(body, dict):
+        body = {}
+    rakqueue.generationcheck(body.get("generation"))
+    rakensurehooks(listener.get("runner"))
+    rakrefreshhooks(listener.get("runner"))
+    raksyncpending()
+    try:
+        maxcount = max(1, min(1024, int(body.get("max", 256))))
+    except Exception:
+        maxcount = 256
+    events = rakqueue.take(maxcount, 0.0)
+    out = []
+    for event in events:
+        data = event["data"]
+        item = {
+            "token": event["token"],
+            "direction": event["direction"],
+            "id": event["id"] if event["id"] is not None else (data[0] if data else 0),
+            "size": len(data),
+            "data": base64.b64encode(data).decode("ascii"),
+        }
+        if event.get("priority") is not None:
+            item["priority"] = event["priority"]
+        if event.get("reliability") is not None:
+            item["reliability"] = event["reliability"]
+        out.append(item)
+    result = {"ok": True, "events": out, "connected": bool(rakqueue.connected)}
+    if rakqueue.error:
+        result["error"] = rakqueue.error
+        rakqueue.error = ""
+    return json.dumps(result)
+
+
+def raknetdecide(body):
+    decisions = body.get("decisions") if isinstance(body, dict) else None
+    if isinstance(decisions, dict):
+        decisions = [decisions]
+    if not isinstance(decisions, list):
+        decisions = []
+    count = 0
+    for decision in decisions:
+        if not isinstance(decision, dict):
+            continue
+        token = decision.get("token")
+        if token is None:
+            continue
+        blocked = bool(decision.get("blocked"))
+        rakqueue.decide(token, blocked)
+        rakhookdecide(token, blocked)
+        count += 1
+    return json.dumps({"ok": True, "count": count})
+
+
+def rakinject(body):
+    if not isinstance(body, dict):
+        body = {}
+    raw = body.get("data")
+    if isinstance(raw, str):
+        try:
+            data = base64.b64decode(raw)
+        except Exception:
+            data = b""
+    else:
+        data = rakdecode(raw)
+    if not data and isinstance(body.get("text"), str):
+        data = body["text"].encode("utf-8")
+    event = rakqueue.offer(
+        body.get("direction", "receive"),
+        data,
+        body.get("id"),
+        body.get("priority"),
+        body.get("reliability"),
+        body.get("token"),
+    )
+    if event is None:
+        return json.dumps({"ok": False, "dropped": True})
+    return json.dumps({"ok": True, "token": event["token"], "size": len(event["data"])})
+
+
+def raknetsend(body):
+    if not isinstance(body, dict):
+        body = {}
+    raw = body.get("data")
+    if isinstance(raw, str):
+        try:
+            data = base64.b64decode(raw)
+        except Exception:
+            data = b""
+    else:
+        data = rakdecode(raw)
+    rakensurehooks(listener.get("runner"))
+    ok = raksendpacket(data)
+    result = {"ok": bool(ok), "connected": bool(rakqueue.connected)}
+    if not ok:
+        result["reason"] = rakqueue.error or "the raknet hooks are unavailable"
+    return json.dumps(result)
+
+
+def raknetreceive(body):
+    if not isinstance(body, dict):
+        body = {}
+    raw = body.get("data")
+    if isinstance(raw, str):
+        try:
+            data = base64.b64decode(raw)
+        except Exception:
+            data = b""
+    else:
+        data = rakdecode(raw)
+    rakensurehooks(listener.get("runner"))
+    digest = rakqueue.suppress(data)
+    ok = rakinjectreceive(data)
+    if not ok:
+        rakqueue.unsuppress(digest)
+    return json.dumps({"ok": bool(ok), "injected": bool(ok)})
+
+
+def raknetstats(body):
+    return json.dumps({"ok": True, "connected": bool(rakqueue.connected), "events": len(rakqueue.items)})
+
+
 def gc_instances_init(body):
     runner = listener.get("runner")
     if runner is None or not runner.usable() or runner.root is None:
@@ -1643,6 +2187,12 @@ routes = {
     "rawmt_set": lambda body: debug_call(luastate.rawmt_set, body),
     "getfpscap": lambda body: getfpscap(),
     "setfpscap": lambda body: setfpscap(body.get("fps")),
+    "rakpoll": lambda body: raknetpoll(body),
+    "rakdecide": lambda body: raknetdecide(body),
+    "rakinject": lambda body: rakinject(body),
+    "raksend": lambda body: raknetsend(body),
+    "rakreceive": lambda body: raknetreceive(body),
+    "rakstats": lambda body: raknetstats(body),
 }
 
 class handler(BaseHTTPRequestHandler):
@@ -2281,6 +2831,9 @@ class bridge:
             listener["runner"] = None
         wscloseall()
         clear_teleport_queue()
+        rakqueue.clear()
+        rakqueue.startedkey = None
+        rakstophooks()
         queue.flush("the bridge stopped")
         self.closeserver()
         service = self.service

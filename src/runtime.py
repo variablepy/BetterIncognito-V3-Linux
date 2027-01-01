@@ -253,6 +253,15 @@ end)
 
 task.spawn(function()
 	while not retired and owns() do
+		if type(bi.rakpump) == "function" then
+			pcall(bi.rakpump, generation)
+		end
+		task.wait(0.05)
+	end
+end)
+
+task.spawn(function()
+	while not retired and owns() do
 		serial = serial + 1
 		beat.Value = serial
 		local index = ((serial - 1) % #slots) + 1
