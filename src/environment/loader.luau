@@ -130,7 +130,10 @@ function bi.httpPost(path, payload, timeout)
 		return nil, tostring(problem)
 	end
 	if not done then
-		local waitfor = timeout or 8
+		local waitfor = tonumber(timeout) or 30
+		if waitfor ~= waitfor or waitfor < 0 or waitfor == math.huge then
+			waitfor = 30
+		end
 		timer = task.delay(waitfor, function()
 			if not done then
 				done = true

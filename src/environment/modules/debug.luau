@@ -7,6 +7,8 @@ local tostringfn = tostring
 local tonumberfn = tonumber
 local selectfn = select
 local mathfloor = math.floor
+local mathhuge = math.huge
+local pairsfn = pairs
 local tablecreate = table.create
 local tableconcat = table.concat
 local unpackfn = table.unpack or unpack
@@ -123,7 +125,7 @@ local function debugchannel(compact, index, capacity)
 end
 
 local function debugfetch(operation, payload, timeout)
-	local body, problem = bi.bridge(operation, payload, timeout or 30)
+	local body, problem = bi.bridge(operation, payload, timeout or 60)
 	if body == nil then
 		errorfn(problem, 0)
 	end
@@ -168,7 +170,7 @@ local function debug_meta(target)
 		token = token,
 		capacities = { 2, 10 },
 		mode = "proto_meta",
-	}, 30)
+	}, 60)
 	first[2] = nil
 	if not ok or body ~= "1" then
 		buffer[1] = nil
@@ -204,7 +206,7 @@ local function debug_nups(fn)
 	local ok, result = pcallfn(debugfetch, "debug_nups", {
 		token = token,
 		capacities = { 2 },
-	}, 30)
+	}, 60)
 	channel[2] = nil
 	if not ok then
 		errorfn(result, 0)
@@ -594,34 +596,26 @@ local function debug_getupvalues(fn)
 	if debug_is_c(fn) then
 		errorfn("debug.getupvalues: C closures are not supported", 2)
 	end
-	local count = upvalue_count(fn, "getupvalues")
-	if count == 0 then
-		return {}
+	local token, compact = debugtoken()
+	local first = debugchannel(compact, 1, 2)
+	local buffer = debugchannel(compact, 2, 257)
+	first[2] = fn
+	local request = {
+		token = token,
+		capacities = { 2, 257 },
+	}
+	local ok, body = pcallfn(debugfetch, "debug_upvalues", request, 60)
+	first[2] = nil
+	if not ok then
+		buffer[1] = nil
+		errorfn("debug.getupvalues: " .. tostringfn(body), 2)
 	end
+	local count = tonumberfn(body) or 0
 	local result = tablecreate(count)
 	for index = 1, count do
-		local token, compact = debugtoken()
-		local first = debugchannel(compact, 1, 2)
-		local second = debugchannel(compact, 2, 2)
-		first[2] = fn
-		second[2] = false
-		local ok, body = pcallfn(debugfetch, "debug_upvalue", {
-			token = token,
-			capacities = { 2, 2 },
-			mode = "get",
-			index = index,
-		}, 30)
-		first[2] = nil
-		local value = second[2]
-		second[2] = nil
-		if not ok then
-			errorfn("debug.getupvalues: " .. tostringfn(body), 2)
-		end
-		if body ~= "1" then
-			break
-		end
-		result[index] = value
+		result[index] = buffer[index + 1]
 	end
+	buffer[1] = nil
 	return result
 end
 
@@ -646,7 +640,7 @@ local function debug_getconstants(fn)
 	else
 		first[2] = fn
 	end
-	local ok, body = pcallfn(debugfetch, "debug_constants", request, 30)
+	local ok, body = pcallfn(debugfetch, "debug_constants", request, 60)
 	first[2] = nil
 	if not ok then
 		buffer[1] = nil
@@ -668,8 +662,17 @@ local function slot_index(value, context, position)
 	return number
 end
 
+local proto_counts = setmetatablefn({}, { __mode = "k" })
+
 local function proto_count(fn, context)
 	local meta = meta_for(fn)
+	if meta ~= nil and typefn(meta.childcount) == "number" then
+		return meta.childcount
+	end
+	local cached = proto_counts[fn]
+	if cached ~= nil then
+		return cached
+	end
 	local token, compact = debugtoken()
 	local channel = debugchannel(compact, 1, 2)
 	local request = {
@@ -682,13 +685,14 @@ local function proto_count(fn, context)
 	else
 		channel[2] = fn
 	end
-	local ok, body = pcallfn(debugfetch, "debug_proto", request, 30)
+	local ok, body = pcallfn(debugfetch, "debug_proto", request, 60)
 	channel[2] = nil
 	if not ok then
 		errorfn(body, 2)
 	end
 	local count = tonumberfn(body)
 	assertfn(count and count >= 0, "debug." .. context .. ": invalid bridge response (" .. stringsub(tostringfn(body), 1, 48) .. ")")
+	proto_counts[fn] = count
 	return count
 end
 
@@ -717,7 +721,7 @@ local function debug_getprotos(fn)
 		first[2] = fn
 	end
 	local owner = meta ~= nil and meta.owner or fn
-	local ok, body = pcallfn(debugfetch, "debug_proto", request, 30)
+	local ok, body = pcallfn(debugfetch, "debug_proto", request, 60)
 	first[2] = nil
 	if not ok then
 		buffer[1] = nil
@@ -749,7 +753,7 @@ local function debug_getproto(fn, index, activated)
 		else
 			first[2] = target
 		end
-		local ok, body = pcallfn(debugfetch, "debug_proto", request, 30)
+		local ok, body = pcallfn(debugfetch, "debug_proto", request, 60)
 		first[2] = nil
 		if not ok then
 			buffer[1] = nil
@@ -807,7 +811,7 @@ local function debug_getproto(fn, index, activated)
 			first[2] = target
 		end
 		second[2] = shell
-		local ok, body = pcallfn(debugfetch, "debug_proto", request, 30)
+		local ok, body = pcallfn(debugfetch, "debug_proto", request, 60)
 		first[2] = nil
 		second[2] = nil
 		if not ok then
@@ -842,7 +846,7 @@ local function debug_getproto(fn, index, activated)
 		else
 			first[2] = fn
 		end
-		local ok, body = pcallfn(debugfetch, "debug_proto", request, 30)
+		local ok, body = pcallfn(debugfetch, "debug_proto", request, 60)
 		first[2] = nil
 		if not ok then
 			buffer[1] = nil
@@ -880,7 +884,7 @@ local function debug_getproto(fn, index, activated)
 	else
 		first[2] = fn
 	end
-	local ok, body = pcallfn(debugfetch, "debug_proto", request, 30)
+	local ok, body = pcallfn(debugfetch, "debug_proto", request, 60)
 	first[2] = nil
 	if not ok then
 		buffer[1] = nil
@@ -906,7 +910,7 @@ local function debug_upvalue_request(mode, target, index, value)
 		capacities = { 2, 2 },
 		mode = mode,
 		index = index,
-	}, 30)
+	}, 60)
 	first[2] = nil
 	local answer = second[2]
 	second[2] = nil
@@ -945,7 +949,7 @@ local function debug_stack_request(mode, thread, level, index, value, wrapper)
 	if index ~= nil then
 		request.index = index
 	end
-	local ok, result = pcallfn(debugfetch, "debug_stack", request, 30)
+	local ok, result = pcallfn(debugfetch, "debug_stack", request, 60)
 	first[2] = nil
 	first[3] = nil
 	first[4] = nil
@@ -1021,7 +1025,7 @@ local function debug_constant_request(mode, target, index, value)
 		first[2] = target
 	end
 	second[2] = value
-	local ok, result = pcallfn(debugfetch, "debug_constant", request, 30)
+	local ok, result = pcallfn(debugfetch, "debug_constant", request, 60)
 	first[2] = nil
 	local answer = second[2]
 	second[2] = nil
@@ -1127,7 +1131,7 @@ local function debug_patchchunk(chunk, chunkname)
 	local ok, result = pcallfn(debugfetch, "debug_source", {
 		token = token,
 		capacities = { 4 },
-	}, 30)
+	}, 60)
 	channel[2] = nil
 	channel[3] = nil
 	if not ok then
@@ -1149,7 +1153,7 @@ local function rawwrap(operation, name, value, extra)
 	local ok, body = pcallfn(debugfetch, operation, {
 		token = token,
 		capacities = { 2, 2 },
-	}, 30)
+	}, 60)
 	first[2] = nil
 	if not ok then
 		second[1] = nil
@@ -1199,6 +1203,143 @@ end
 bi.rawgetmetatable = raw_getmetatable
 bi.rawsetmetatable = raw_setmetatable
 
+local function debug_setinfo(target, info)
+	if typefn(info) ~= "table" then
+		errorfn("invalid argument #2 to 'debug.setinfo' (table expected)", 2)
+	end
+	local name = info.name
+	if name ~= nil and typefn(name) ~= "string" then
+		errorfn("debug.setinfo: invalid type for 'name' (string expected, got " .. typefn(name) .. ")", 2)
+	end
+	local source = info.source
+	if source ~= nil and typefn(source) ~= "string" then
+		errorfn("debug.setinfo: invalid type for 'source' (string expected, got " .. typefn(source) .. ")", 2)
+	end
+	local short_src = info.short_src
+	if short_src ~= nil and typefn(short_src) ~= "string" then
+		errorfn("debug.setinfo: invalid type for 'short_src' (string expected, got " .. typefn(short_src) .. ")", 2)
+	end
+	local currentline = info.currentline
+	if currentline ~= nil then
+		if typefn(currentline) ~= "number" then
+			errorfn("debug.setinfo: invalid type for 'currentline' (number expected, got " .. typefn(currentline) .. ")", 2)
+		end
+		if currentline ~= currentline or currentline == mathhuge or currentline == -mathhuge then
+			errorfn("debug.setinfo: invalid type for 'currentline' (finite number expected)", 2)
+		end
+		currentline = mathfloor(currentline)
+	end
+	local linedefined = info.linedefined
+	if linedefined ~= nil then
+		if typefn(linedefined) ~= "number" then
+			errorfn("debug.setinfo: invalid type for 'linedefined' (number expected, got " .. typefn(linedefined) .. ")", 2)
+		end
+		if linedefined ~= linedefined or linedefined == mathhuge or linedefined == -mathhuge then
+			errorfn("debug.setinfo: invalid type for 'linedefined' (finite number expected)", 2)
+		end
+		linedefined = mathfloor(linedefined)
+	end
+	if source == nil and short_src ~= nil and short_src ~= "" then
+		source = "=" .. short_src
+	end
+	local line = currentline
+	if line == nil then
+		line = linedefined
+	end
+	local meta = meta_for(target)
+	local fn = nil
+	if meta == nil then
+		if typefn(target) == "function" then
+			fn = actual_function(target)
+		elseif typefn(target) == "number" then
+			if target ~= mathfloor(target) or target < 1 then
+				errorfn("debug.setinfo: invalid function or stack level", 2)
+			end
+			local resolved = chunkresolve ~= nil and chunkresolve(target, 3, nil) or nil
+			if resolved == nil then
+				errorfn("debug.setinfo: invalid function or stack level", 2)
+			end
+			fn = resolved.nativefn or resolved.fn
+		else
+			errorfn("debug.setinfo: function or level expected", 2)
+		end
+	end
+	if name == nil and source == nil and line == nil then
+		return
+	end
+	local token, compact = debugtoken()
+	local channel = debugchannel(compact, 1, 4)
+	if meta == nil then
+		channel[2] = fn
+	end
+	if name ~= nil then
+		channel[3] = name
+	end
+	if source ~= nil then
+		channel[4] = source
+	end
+	local request = {
+		token = token,
+		capacities = { 4 },
+	}
+	if meta ~= nil then
+		request.proto = meta.addr
+	end
+	if name ~= nil then
+		request.name = true
+	end
+	if source ~= nil then
+		request.source = true
+	end
+	if line ~= nil then
+		request.linedefined = line
+	end
+	local ok, result = pcallfn(debugfetch, "debug_setinfo", request, 60)
+	channel[2] = nil
+	channel[3] = nil
+	channel[4] = nil
+	if not ok then
+		errorfn(tostringfn(result), 2)
+	end
+	for key in pairsfn(meta_cache) do
+		meta_cache[key] = nil
+	end
+	local proto_addr = tonumberfn(result) or 0
+	if meta ~= nil then
+		if name ~= nil then
+			meta.name = name
+		end
+		if source ~= nil then
+			meta.source = source
+		end
+		if line ~= nil then
+			meta.linedefined = line
+		end
+	end
+	if proto_addr ~= 0 then
+		for _, item in pairsfn(proto_data) do
+			if item ~= meta and item.addr == proto_addr then
+				if name ~= nil then
+					item.name = name
+				end
+				if source ~= nil then
+					item.source = source
+				end
+				if line ~= nil then
+					item.linedefined = line
+				end
+			end
+		end
+	end
+	if fn ~= nil and meta == nil and source ~= nil then
+		local record = record_for(fn)
+		if record ~= nil then
+			record.raw = source
+			record.source = chunkid(source)
+		end
+	end
+end
+
 local debug_proxy = setmetatablefn({
 	info = debug_info,
 	getmetatable = raw_getmetatable,
@@ -1214,6 +1355,7 @@ local debug_proxy = setmetatablefn({
 	setconstant = debug_setconstant,
 	getstack = debug_getstack,
 	setstack = debug_setstack,
+	setinfo = debug_setinfo,
 }, { __index = debugbase })
 rawsetfn(bi.realenv, "debug", debug_proxy)
 bi.addfunc("getconstant", debug_getconstant)
@@ -1229,4 +1371,5 @@ bi.addfunc("getprotos", debug_getprotos)
 bi.addfunc("getinfo", debug_getinfo)
 bi.addfunc("getrawmetatable", raw_getmetatable)
 bi.addfunc("setrawmetatable", raw_setmetatable)
+bi.addfunc("setinfo", debug_setinfo)
 end

@@ -525,7 +525,7 @@ bi.addfunc("loadstring", function(source, chunkname)
 	end
 
 	local path = "/chunk?c=" .. piece.Name .. "&n=" .. bi.urlEncode("=" .. display)
-	local body, code = bi.httpPost(path, source, 8)
+	local body, code = bi.httpPost(path, source, 60)
 	if code == 200 then
 		local ok, chunk = pcall(bi.rawrequire, bi.unwrap(piece))
 		if ok and typefn(chunk) == "function" then
