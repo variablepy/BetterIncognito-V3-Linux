@@ -1729,6 +1729,9 @@ class strictserver(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128
 
+    def handle_error(self, request, client_address):
+        return
+
 strictserver.server_bind = strictbind
 
 class bridge:

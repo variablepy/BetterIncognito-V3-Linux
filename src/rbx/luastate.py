@@ -1114,7 +1114,15 @@ def _constant_value(raw):
     return raw
 
 
+_debug_vm_cache = {}
+
+
 def _debug_vms(mem, root, offs):
+    key = (getattr(mem, "pid", 0), getattr(root, "addr", 0))
+    now = time.monotonic()
+    cached = _debug_vm_cache.get(key)
+    if cached is not None and now - cached[0] < 5.0:
+        return cached[1]
     result = []
     seen = set()
     for core in (True, False):
@@ -1129,6 +1137,7 @@ def _debug_vms(mem, root, offs):
             continue
         seen.add(key)
         result.append(info)
+    _debug_vm_cache[key] = (now, result)
     return result
 
 
