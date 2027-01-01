@@ -1258,7 +1258,13 @@ def getfpscap():
     delay = struct.unpack("<d", raw)[0]
     if not math.isfinite(delay) or delay <= 0:
         return "0"
-    return str(1.0 / delay)
+    fps = 1.0 / delay
+    if not math.isfinite(fps):
+        return "0"
+    rounded = round(fps)
+    if abs(fps - rounded) < 1e-6:
+        return str(int(rounded))
+    return str(fps)
 
 
 def setfpscap(fps):
@@ -1329,6 +1335,8 @@ routes = {
     "debug_proto": lambda body: debug_call(luastate.debug_proto, body),
     "debug_stack": lambda body: debug_call(luastate.debug_stack, body),
     "debug_source": lambda body: debug_call(luastate.debug_source, body),
+    "rawmt_get": lambda body: debug_call(luastate.rawmt_get, body),
+    "rawmt_set": lambda body: debug_call(luastate.rawmt_set, body),
     "getfpscap": lambda body: getfpscap(),
     "setfpscap": lambda body: setfpscap(body.get("fps")),
 }

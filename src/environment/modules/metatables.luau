@@ -163,6 +163,18 @@ do
 			end
 			return meta
 		end
+		if kind == "table" or kind == "userdata" then
+			local okmem, memmeta = pcall(function()
+				local getter = bi.rawgetmetatable
+				if type(getter) ~= "function" then
+					return nil
+				end
+				return getter(value)
+			end)
+			if okmem and type(memmeta) == "table" then
+				return memmeta
+			end
+		end
 		if kind == "table" then
 			return nil
 		end
@@ -234,7 +246,16 @@ do
 				rawset(current, "__metatable", saved)
 			end
 			if not ok then
-				error(problem, 2)
+				local memok = pcall(function()
+					local setter = bi.rawsetmetatable
+					if type(setter) ~= "function" then
+						error("unavailable")
+					end
+					setter(value, meta)
+				end)
+				if not memok then
+					error(problem, 2)
+				end
 			end
 			rawmetas[value] = meta
 			shadowmetas[value] = nil
@@ -251,6 +272,19 @@ do
 			if ok and type(got) == "table" then
 				rawmetas[value] = got
 				replaceusermeta(value, meta)
+				return
+			end
+			local memok = pcall(function()
+				local setter = bi.rawsetmetatable
+				if type(setter) ~= "function" then
+					error("unavailable")
+				end
+				setter(value, meta)
+			end)
+			if memok then
+				rawmetas[value] = meta
+				shadowmetas[value] = meta
+				virtualnil[value] = nil
 				return
 			end
 			error("cannot change the metatable of this userdata", 2)

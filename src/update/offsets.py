@@ -169,6 +169,7 @@ class Offsets:
         SizeCI = 0x84
 
     class GlobalState:
+        Mt = 0x440
         GcThreshold = 0x30
         TotalBytes = 0x38
         MainThread = 0xA8
@@ -211,6 +212,11 @@ class Offsets:
         Metatable = 0x28
         GcList = 0x20
         Size = 0x30
+
+    class Udata:
+        Length = 0x4
+        Metatable = 0x8
+        Data = 0x10
 
     class RobloxExtraSpace:
         Script = 0x68

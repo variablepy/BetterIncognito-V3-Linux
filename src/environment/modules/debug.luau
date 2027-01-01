@@ -5,6 +5,7 @@ local stringfind = string.find
 local stringformat = string.format
 local tostringfn = tostring
 local tonumberfn = tonumber
+local selectfn = select
 local mathfloor = math.floor
 local tablecreate = table.create
 local tableconcat = table.concat
@@ -1139,8 +1140,69 @@ local function debug_patchchunk(chunk, chunkname)
 end
 bi.patchchunk = debug_patchchunk
 
+local function rawwrap(operation, name, value, extra)
+	local token, compact = debugtoken()
+	local first = debugchannel(compact, 1, 2)
+	local second = debugchannel(compact, 2, 2)
+	first[2] = bi.realvalue(value)
+	second[2] = extra ~= nil and bi.realvalue(extra) or nil
+	local ok, body = pcallfn(debugfetch, operation, {
+		token = token,
+		capacities = { 2, 2 },
+	}, 30)
+	first[2] = nil
+	if not ok then
+		second[1] = nil
+		second[2] = nil
+		errorfn(name .. ": " .. tostringfn(body), 2)
+	end
+	second[1] = nil
+	local result = second[2]
+	second[2] = nil
+	return body, result
+end
+
+local function raw_getmetatable(...)
+	if selectfn("#", ...) < 1 then
+		errorfn("missing argument #1", 2)
+	end
+	local value = ...
+	local body, metatable = rawwrap("rawmt_get", "getrawmetatable", value, nil)
+	if body ~= "1" or metatable == nil or metatable == false then
+		return nil
+	end
+	if typefn(metatable) ~= "table" then
+		errorfn("getrawmetatable: the metatable was not delivered", 2)
+	end
+	return metatable
+end
+
+local function raw_setmetatable(...)
+	local count = selectfn("#", ...)
+	if count < 1 then
+		errorfn("missing argument #1", 2)
+	end
+	local value, metatable = ...
+	if value == nil then
+		errorfn("invalid argument #1 to 'setrawmetatable' (object must not be nil)", 2)
+	end
+	if count < 2 or (metatable ~= nil and typefn(metatable) ~= "table") then
+		errorfn("table or nil expected", 2)
+	end
+	local body = rawwrap("rawmt_set", "setrawmetatable", value, metatable)
+	if body ~= "1" then
+		errorfn("setrawmetatable: the metatable could not be written", 2)
+	end
+	return value
+end
+
+bi.rawgetmetatable = raw_getmetatable
+bi.rawsetmetatable = raw_setmetatable
+
 local debug_proxy = setmetatablefn({
 	info = debug_info,
+	getmetatable = raw_getmetatable,
+	setmetatable = raw_setmetatable,
 	getinfo = debug_getinfo,
 	getupvalues = debug_getupvalues,
 	getconstants = debug_getconstants,
@@ -1165,4 +1227,6 @@ bi.addfunc("setstack", debug_setstack)
 bi.addfunc("getproto", debug_getproto)
 bi.addfunc("getprotos", debug_getprotos)
 bi.addfunc("getinfo", debug_getinfo)
+bi.addfunc("getrawmetatable", raw_getmetatable)
+bi.addfunc("setrawmetatable", raw_setmetatable)
 end

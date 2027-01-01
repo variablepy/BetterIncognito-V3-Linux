@@ -382,6 +382,14 @@ do
 		incoming[proxy] = newreal
 	end
 
+	function bi.realvalue(value)
+		local real = incoming[value]
+		if real ~= nil then
+			return real
+		end
+		return value
+	end
+
 	function bi.callprotected(callback, ...)
 		return convertPack(protect, callback(convertPack(unwrap, ...)))
 	end
