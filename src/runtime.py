@@ -973,6 +973,15 @@ class runtime:
             bridgemod.listener["port"] = portnumber
             self._injected_dm = root.addr
             self._state = "ready"
+            try:
+                from .rbx import hooks as hookmod
+                runner0 = getattr(self, "runner", None)
+                if runner0 is not None:
+                    if getattr(runner0, "mem", None) is not None:
+                        bridgemod.listener["runner"] = runner0
+                    hookmod.start(runner0.mem, runner0.root, runner0.offs)
+            except Exception:
+                pass
 
             for queued in bridgemod.drain_teleport_queue():
                 self.runvialistener(queued, show=False)

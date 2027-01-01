@@ -1954,7 +1954,7 @@ def _debug_markers(body, count):
             raise ValueError("debug: invalid channel capacities")
         if isinstance(value, float) and value.is_integer():
             value = int(value)
-        if not isinstance(value, int) or value < 1 or value > 0x100000:
+        if not isinstance(value, int) or value < 1 or value > 0x400000:
             raise ValueError("debug: invalid channel capacities")
         caps.append(value)
     return markers, caps

@@ -611,8 +611,21 @@ end, "clearqueueonteleport", "clearteleportqueue", "clear_teleport_queue")
 bi.addfunc("getgc", function(includetables)
 	local wanttables = includetables == true
 	local hintkey = "__bi_getgc_size_" .. tostring(wanttables)
-	local base = "__bi_getgc_" .. tostring(math.random(1, 2147483647)) .. "_" .. tostring(tick and tick() or 0)
-	local hint = math.max(tonumber(bi.store[hintkey]) or 0, 0)
+	local token = bi.rawgame:GetService("HttpService"):GenerateGUID(false)
+	local compact = string.gsub(token, "%-", "")
+	local markervalue = tonumber(string.sub(compact, 1, 8), 16) or 0
+	local hint = tonumber(bi.store[hintkey])
+	if hint == nil then
+		hint = 0
+		local okhint, storedhint = pcall(function()
+			return bi.jsonDecode(bi.bridgePost("gchint", { tables = wanttables }, 4))
+		end)
+		if okhint and type(storedhint) == "table" then
+			hint = math.max(hint, math.max(tonumber(storedhint.count) or 0, 0))
+			bi.store[hintkey] = hint
+		end
+	end
+	hint = math.max(hint, 0)
 	local capacity = math.max(hint + 2048, hint + math.floor(hint * 0.15))
 	if capacity < 4096 then
 		local counted = bi.jsonDecode(bi.bridgePost("getgc_prepare", { tables = wanttables }, 60))
@@ -626,12 +639,12 @@ bi.addfunc("getgc", function(includetables)
 	local size = 0
 	local ok, result = pcall(function()
 		for attempt = 1, 4 do
-			local marker = base .. "_" .. tostring(attempt)
 			local holder = table.create(capacity)
 			setmetatable(holder, { __mode = "v" })
-			holder[1] = marker
+			holder[1] = markervalue
 			local filled = bi.jsonDecode(bi.bridgePost("getgc_fill", {
-				marker = marker,
+				token = token,
+				capacity = capacity,
 				tables = wanttables,
 			}, 60))
 			if type(filled) == "table" and filled.ok then

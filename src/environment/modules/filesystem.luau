@@ -1,4 +1,44 @@
+local pendingappend = {}
+local pendingtimers = {}
+
+local function flushpath(path)
+	local data = pendingappend[path]
+	pendingappend[path] = nil
+	pendingtimers[path] = nil
+	if data ~= nil and data ~= "" then
+		pcall(bi.bridgePost, "appendfile?path=" .. bi.urlEncode(path), data)
+	end
+end
+
+local function flushall()
+	local names = {}
+	for path in pairs(pendingappend) do
+		names[#names + 1] = path
+	end
+	for _, path in ipairs(names) do
+		flushpath(path)
+	end
+end
+
+local function queueappend(path, data)
+	if data == nil then
+		return
+	end
+	pendingappend[path] = (pendingappend[path] or "") .. data
+	if pendingtimers[path] == nil then
+		pendingtimers[path] = true
+		task.delay(0.25, function()
+			if pendingtimers[path] then
+				flushpath(path)
+			end
+		end)
+	end
+end
+
+bi.flushfiles = flushall
+
 bi.addfunc("readfile", function(path)
+	flushall()
 	return bi.base64decode(bi.bridgePost("readfile", { path = path }))
 end)
 
@@ -29,6 +69,7 @@ bi.addfunc("writefile", function(path, data)
 	if dangerouspath(path) then
 		error("writefile blocked: unsafe path or file type", 2)
 	end
+	flushpath(path)
 	bi.bridgePost("writefile?path=" .. bi.urlEncode(path), tostring(data or ""))
 end)
 
@@ -36,30 +77,36 @@ bi.addfunc("appendfile", function(path, data)
 	if dangerouspath(path) then
 		error("appendfile blocked: unsafe path or file type", 2)
 	end
-	bi.bridgePost("appendfile?path=" .. bi.urlEncode(path), tostring(data or ""))
+	queueappend(path, tostring(data or ""))
 end)
 
 bi.addfunc("isfile", function(path)
+	flushall()
 	return bi.bridge("isfile", { path = path }) == "true"
 end)
 
 bi.addfunc("isfolder", function(path)
+	flushall()
 	return bi.bridge("isfolder", { path = path }) == "true"
 end)
 
 bi.addfunc("makefolder", function(path)
+	flushall()
 	bi.bridgePost("makefolder", { path = path })
 end)
 
 bi.addfunc("delfile", function(path)
+	flushall()
 	bi.bridgePost("delfile", { path = path })
 end)
 
 bi.addfunc("delfolder", function(path)
+	flushall()
 	bi.bridgePost("delfolder", { path = path })
 end)
 
 bi.addfunc("listfiles", function(path, recursive)
+	flushall()
 	local body = bi.bridge("listfiles", { path = path, recursive = recursive == true })
 	if body == nil or body == "" then
 		return {}
@@ -68,10 +115,12 @@ bi.addfunc("listfiles", function(path, recursive)
 end)
 
 bi.addfunc("getcustomasset", function(path)
+	flushall()
 	return bi.bridgePost("getcustomasset", { path = path })
 end)
 
 bi.addfunc("writecustomasset", function(path, data)
+	flushall()
 	bi.bridgePost("writecustomasset?path=" .. bi.urlEncode(path), tostring(data or ""))
 	return bi.bridgePost("getcustomasset", { path = path })
 end)
@@ -100,6 +149,7 @@ bi.addfunc("movefile", function(oldpath, newpath)
 	if dangerouspath(newpath) then
 		error("movefile blocked: unsafe path or file type", 2)
 	end
+	flushall()
 	bi.bridgePost("movefile", { old = oldpath, new = newpath })
 end)
 
@@ -107,6 +157,7 @@ bi.addfunc("renamefile", function(oldpath, newpath)
 	if dangerouspath(newpath) then
 		error("renamefile blocked: unsafe path or file type", 2)
 	end
+	flushall()
 	bi.bridgePost("renamefile", { old = oldpath, new = newpath })
 end)
 

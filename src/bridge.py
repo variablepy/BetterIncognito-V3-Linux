@@ -438,7 +438,7 @@ def rakrefreshhooks(runner):
     if fn is None:
         return
     now = time.monotonic()
-    if now - rakqueue.lastrefresh < 0.75:
+    if now - rakqueue.lastrefresh < 0.3:
         return
     rakqueue.lastrefresh = now
     try:
@@ -908,71 +908,150 @@ def _gc_collect_chunk(runner, seen, include_tables):
 def _gc_find_holder(runner, marker_bytes):
     mem = runner.mem
     offs = runner.offs
-    seen = set()
-    candidates = set()
-    checked = set()
-    stack_off = offs.get("LuaState.Stack", 0x40)
-    stack_last_off = offs.get("LuaState.StackLast", 0x28)
-    ttype_off = offs.get("TValue.Type", 0xC)
-    first = True
-    while True:
-        _gc_cooperate()
-        session = gcpause(runner)
-        if not session.start(0.02 if first else 0.0):
-            return (None, "the Luau collector is unavailable")
-        first = False
-        found = None
-        problem = ""
-        progressed = False
-        newcandidates = []
+    try:
+        pages, _white = luastate.gcpages(mem, runner.root, offs, core=True)
+    except Exception:
+        return (None, "the Luau heap could not be read")
+    if not pages:
+        return (None, "result table was not found")
+    marker_len = len(marker_bytes)
+    tstring = 0
+    table_size = offs.get("LuaTable.Size", 0x30) or 0x30
+    for header in pages:
+        bs = header.get("block_size", 0) or 0
+        count = header.get("count", 0) or 0
+        data = header.get("data", 0) or 0
+        if bs <= 0 or count <= 0 or not _gc_ptr_valid(data):
+            continue
+        total = count * bs
+        if total <= 0 or total > 0x800000:
+            continue
         try:
-            def visit(address, tag):
-                try:
-                    stack = mem.readptr(address + stack_off)
-                    stack_last = mem.readptr(address + stack_last_off)
-                except Exception:
-                    return
-                if not _gc_ptr_valid(stack) or not _gc_ptr_valid(stack_last):
-                    return
-                size = stack_last - stack
-                if size <= 0 or size > 0x100000:
-                    return
-                try:
-                    raw = mem.readbytes(stack, size)
-                except Exception:
-                    return
-                if len(raw) < size:
-                    return
-                for offset in range(0, size - 15, 16):
-                    if struct.unpack_from("<i", raw, offset + ttype_off)[0] != 6:
-                        continue
-                    value = struct.unpack_from("<Q", raw, offset)[0]
-                    if _gc_ptr_valid(value) and value not in candidates:
-                        candidates.add(value)
-                        newcandidates.append(value)
+            region = mem.readbytes(data, total)
+        except Exception:
+            continue
+        if len(region) < total:
+            continue
+        pos = region.find(marker_bytes)
+        while pos >= 0:
+            start = pos - 0x18
+            if start >= 0 and (start % bs) == 0:
+                base = data + start
+                head = region[start:start + 3]
+                if len(head) == 3 and head[1] == 5:
+                    raw_len = struct.unpack_from("<I", region, start + 0x14)[0]
+                    if raw_len == marker_len:
+                        tstring = base
+                        break
+            pos = region.find(marker_bytes, pos + 1)
+        if tstring:
+            break
+    if not tstring:
+        return (None, "result table was not found")
+    packed = struct.pack("<Q", tstring)
+    array_hits = []
+    for header in pages:
+        bs = header.get("block_size", 0) or 0
+        count = header.get("count", 0) or 0
+        data = header.get("data", 0) or 0
+        if bs <= 0 or count <= 0 or not _gc_ptr_valid(data):
+            continue
+        total = count * bs
+        if total <= 0 or total > 0x800000:
+            continue
+        try:
+            region = mem.readbytes(data, total)
+        except Exception:
+            continue
+        if len(region) < total:
+            continue
+        pos = region.find(packed)
+        while pos >= 0:
+            array_hits.append(data + pos)
+            pos = region.find(packed, pos + 1)
+    if not array_hits:
+        return (None, "result table was not found")
+    for header in pages:
+        bs = header.get("block_size", 0) or 0
+        count = header.get("count", 0) or 0
+        data = header.get("data", 0) or 0
+        if bs <= 0 or count <= 0 or not _gc_ptr_valid(data):
+            continue
+        total = count * bs
+        if total <= 0 or total > 0x800000:
+            continue
+        try:
+            region = mem.readbytes(data, total)
+        except Exception:
+            continue
+        if len(region) < total:
+            continue
+        for off in range(0, total - 3, bs):
+            if region[off + 1] != 6:
+                continue
+            sizearr = struct.unpack_from("<I", region, off + 8)[0]
+            if sizearr <= 0:
+                continue
+            array = struct.unpack_from("<Q", region, off + 0x18)[0]
+            if not _gc_ptr_valid(array):
+                continue
+            limit = array + sizearr * 16
+            for hit in array_hits:
+                if array <= hit < limit:
+                    candidate = data + off
+                    try:
+                        holder = luastate.tablehasmarker(mem, candidate, marker_bytes, offs)
+                    except Exception:
+                        holder = None
+                    if holder is not None:
+                        return (holder, "")
+    return (None, "result table was not found")
 
-            progressed = _gc_scan_pages(runner, seen, gc_chunk_budget, visit, (9,))
-            for candidate in newcandidates:
-                if candidate in checked:
-                    continue
-                checked.add(candidate)
-                try:
-                    holder = luastate.tablehasmarker(mem, candidate, marker_bytes, offs)
-                except Exception:
-                    holder = None
-                if holder is not None:
-                    found = holder
-                    break
-        except Exception as issue:
-            problem = str(issue)
-        finally:
-            session.finish()
-        if problem:
-            return (None, problem)
-        if found is not None:
-            return (found, "")
-        if not progressed:
-            return (None, "result table was not found")
+
+gchintholder = {"path": os.path.join(os.path.expanduser("~/.local/share/betterincognito"), "gchint.json"), "lock": threading.Lock()}
+
+
+def gchintload():
+    with gchintholder["lock"]:
+        try:
+            with open(gchintholder["path"], "r") as handle:
+                data = json.load(handle)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+
+def gchintsave(tables, value):
+    key = "tables" if tables else "funcs"
+    with gchintholder["lock"]:
+        try:
+            try:
+                with open(gchintholder["path"], "r") as handle:
+                    data = json.load(handle)
+                if not isinstance(data, dict):
+                    data = {}
+            except Exception:
+                data = {}
+            data[key] = int(value)
+            os.makedirs(os.path.dirname(gchintholder["path"]), exist_ok=True)
+            temp = gchintholder["path"] + ".tmp"
+            with open(temp, "w") as handle:
+                json.dump(data, handle)
+            os.replace(temp, gchintholder["path"])
+        except Exception:
+            return
+
+
+def gchint(body):
+    tables = bool(body.get("tables", False))
+    data = gchintload()
+    key = "tables" if tables else "funcs"
+    count = 0
+    try:
+        count = max(0, int(data.get(key, 0) or 0))
+    except Exception:
+        count = 0
+    return json.dumps({"ok": True, "count": count})
 
 
 def getgcprepare(body):
@@ -1003,6 +1082,7 @@ def getgcprepare(body):
         count += len(values)
         if not progressed:
             break
+    gchintsave(include_tables, count)
     return json.dumps({"ok": True, "count": count})
 
 
@@ -1010,16 +1090,30 @@ def getgcfill(body):
     runner = listener.get("runner")
     if runner is None or not runner.usable() or runner.root is None:
         return json.dumps({"ok": False, "filled": 0, "reason": "no memory access"})
-    marker = body.get("marker", "")
-    if not isinstance(marker, str) or not marker:
+    token = body.get("token", "")
+    if not isinstance(token, str) or not token:
         return json.dumps({"ok": False, "filled": 0, "reason": "missing marker"})
     include_tables = bool(body.get("tables", False))
-    marker_bytes = marker.encode("utf-8")
-    holder, reason = _gc_find_holder(runner, marker_bytes)
+    wantcapacity = body.get("capacity", 0)
+    try:
+        wantcapacity = int(wantcapacity)
+    except Exception:
+        wantcapacity = 0
+    holder = None
+    try:
+        channels = []
+        def capture(found, vm, guard):
+            channels.extend(found)
+            return "1"
+        luastate._debug_run(runner.mem, runner.root, runner.offs, {"token": token, "capacities": [wantcapacity]}, 1, capture)
+        if channels:
+            holder = channels[0]
+    except Exception:
+        holder = None
     if holder is None:
-        return json.dumps({"ok": False, "filled": 0, "reason": reason or "result table was not found"})
+        return json.dumps({"ok": False, "filled": 0, "reason": "result table was not found"})
     array = holder.get("array", 0)
-    capacity = holder.get("sizearray", 0)
+    capacity = holder.get("size", 0)
     if not _gc_ptr_valid(array):
         return json.dumps({"ok": False, "filled": 0, "reason": "result table was not found"})
     seen = set()
@@ -1064,6 +1158,7 @@ def getgcfill(body):
             break
     if total > capacity:
         return json.dumps({"ok": False, "filled": 0, "need": total, "reason": "result table is too small"})
+    gchintsave(include_tables, total)
     return json.dumps({"ok": True, "filled": total})
 
 
@@ -2174,6 +2269,7 @@ routes = {
     "gc_instances_batch": lambda body: gc_instances_batch(body),
     "getgc_prepare": lambda body: getgcprepare(body),
     "getgc_fill": lambda body: getgcfill(body),
+    "gchint": lambda body: gchint(body),
     "debug_nups": lambda body: debug_call(luastate.debug_nups, body),
     "debug_upvalue": lambda body: debug_call(luastate.debug_upvalue, body),
     "debug_upvalues": lambda body: debug_call(luastate.debug_upvalues, body),
@@ -2196,7 +2292,7 @@ routes = {
 }
 
 class handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
+    protocol_version = "HTTP/1.0"
     disable_nagle_algorithm = True
     wbufsize = 65536
     timeout = 300

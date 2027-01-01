@@ -2421,6 +2421,49 @@ def scanvptr(mem, value, minimum=0x1000000):
     return 0
 
 
+def recoverstale(mem, vtableaddr):
+    pid = int(getattr(mem, "pid", 0) or 0)
+    if not pid or not vtableaddr:
+        return 0
+    needle = struct.pack("<Q", int(vtpage_magic))
+    hits = []
+    for start, end, perm, offset, path in mapsfor(pid):
+        if "r" not in perm or "w" not in perm or path:
+            continue
+        if end <= start:
+            continue
+        pos = start
+        while pos < end:
+            chunk = mem.readbytes(pos, min(0x1000000, end - pos))
+            if not chunk:
+                break
+            index = chunk.find(needle)
+            while index >= 0:
+                hits.append(pos + index)
+                index = chunk.find(needle, index + 1)
+            pos += len(chunk)
+    for marker in hits:
+        try:
+            raw = mem.readbytes(marker, 24)
+        except Exception:
+            continue
+        if len(raw) < 24:
+            continue
+        magic, origvptr, stored = struct.unpack("<QQQ", raw)
+        if magic != vtpage_magic or stored != int(vtableaddr) or not canonicalptr(origvptr):
+            continue
+        fakeaddr = marker - 0xBF0
+        obj = scanvptr(mem, fakeaddr)
+        if not obj:
+            continue
+        try:
+            if mem.writebytes(obj, struct.pack("<Q", origvptr)) and mem.readptr(obj) == origvptr:
+                return obj
+        except Exception:
+            continue
+    return 0
+
+
 def resolvenet(mem, offs=None):
     if mem is None or not mem.valid():
         return {}
@@ -2463,6 +2506,8 @@ def resolvenet(mem, offs=None):
                     connection = address
         if not connection:
             connection = scanvptr(mem, connvptr)
+        if not connection:
+            connection = recoverstale(mem, connvptr)
     result = {"client": client, "replicator": replicator, "connection": connection}
     netcache[key] = result
     return result

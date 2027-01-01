@@ -483,6 +483,8 @@ local function getloadslot(folder, slotindex)
 	return piece
 end
 
+local loadcache = {}
+
 bi.addfunc("loadstring", function(source, chunkname)
 	if typefn(source) ~= "string" then
 		return nil, "invalid argument #1 to 'loadstring' (string expected)"
@@ -501,11 +503,18 @@ bi.addfunc("loadstring", function(source, chunkname)
 		return wrapchunk(function() end, chunkname, source)
 	end
 
+	local cachekey = tostringfn(chunkname or "") .. "\1" .. source
+	local cachedchunk = loadcache[cachekey]
+	if cachedchunk ~= nil then
+		return wrapchunk(cachedchunk, chunkname, source)
+	end
+
 	local display = displayname(chunkname, source)
 	local loader = nativeload()
 	if loader ~= nil then
 		local ok, chunk, message = pcall(loader, source, chunkname)
 		if ok and typefn(chunk) == "function" then
+			loadcache[cachekey] = chunk
 			return wrapchunk(chunk, chunkname, source)
 		end
 		if ok then
@@ -529,6 +538,7 @@ bi.addfunc("loadstring", function(source, chunkname)
 	if code == 200 then
 		local ok, chunk = pcall(bi.rawrequire, bi.unwrap(piece))
 		if ok and typefn(chunk) == "function" then
+			loadcache[cachekey] = chunk
 			return wrapchunk(chunk, chunkname, source)
 		end
 		return nil, tostring(chunk)
