@@ -605,7 +605,7 @@ function crypt.random(size)
 	assert(type(size) == "number", "invalid argument #1 to 'random' (number expected, got " .. type(size) .. ")")
 	assert(size >= 0 and size % 1 == 0, "invalid argument #1 to 'random' (non-negative integer expected)")
 	assert(size <= 1048576, "invalid argument #1 to 'random' (size too large)")
-	local body = bi.bridge("crypt_random", { size = size }, 15)
+	local body = bi.bridge("crypt_random", { size = size }, 60)
 	if body == nil then
 		error("crypt.random: the bridge is unavailable", 2)
 	end

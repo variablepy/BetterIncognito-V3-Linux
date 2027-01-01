@@ -629,6 +629,7 @@ bi.addfunc("require", function(target)
 	end
 	local host = nil
 	local root = nil
+	local oldparent = nil
 	local okkind, ismodule = pcall(function()
 		return typeof(real) == "Instance" and real:IsA("ModuleScript")
 	end)
@@ -646,6 +647,7 @@ bi.addfunc("require", function(target)
 			end)
 			if host ~= nil then
 				root = found
+				oldparent = found.Parent
 				pcall(function()
 					root.Parent = host
 				end)
@@ -653,8 +655,38 @@ bi.addfunc("require", function(target)
 		end
 	end
 	local okrequire, result = pcall(bi.rawrequire, real)
+	if root ~= nil and root.Parent == host then
+		pcall(function()
+			root.Parent = oldparent
+		end)
+	end
 	if not okrequire then
 		error(result, 2)
+	end
+	if root ~= nil and oldparent == nil and typefn(result) == "table" then
+		local matched = pcall(function()
+			return real.Name == "AtomicBinding" and root.ClassName == "LocalScript" and root.Name == "RbxCharacterSounds"
+		end)
+		if matched then
+			pcall(function()
+				root.Enabled = false
+			end)
+			local inner = { script = bi.unwrap(root) }
+			local pending = result
+			result = setmetatable({}, {
+				__index = pending,
+				__newindex = function(_, key, value)
+					rawset(pending, key, value)
+					if key == "new" and typefn(value) == "function" then
+						local helper = function()
+							return value()
+						end
+						pcall(setfenvfn, helper, inner)
+						task.spawn(helper)
+					end
+				end,
+			})
+		end
 	end
 	cache[real] = { value = result }
 	return result

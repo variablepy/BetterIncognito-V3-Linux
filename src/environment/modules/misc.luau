@@ -54,7 +54,7 @@ bi.addfunc("request", function(options)
 	if payload.headers["Fingerprint"] == nil and payload.headers["fingerprint"] == nil then
 		payload.headers["Fingerprint"] = bi.getfunc("gethwid")()
 	end
-	local body, problem = bi.bridge("request", payload)
+	local body, problem = bi.bridge("request", payload, 60)
 	if body == nil then
 		return {
 			Success = false,
@@ -136,7 +136,7 @@ local function httpfetch(url, nocache)
 	if nocache == true then
 		payload.nocache = true
 	end
-	local body, problem = bi.bridge("request", payload)
+	local body, problem = bi.bridge("request", payload, 60)
 	if body == nil then
 		error("httpget failed: " .. tostring(problem), 2)
 	end
@@ -568,7 +568,7 @@ do
 		end
 
 		function methods:Close()
-			bi.bridge("messagebox_close", { id = boxId }, 8)
+			bi.bridge("messagebox_close", { id = boxId }, 30)
 		end
 
 		methods.Destroy = methods.Close
@@ -615,7 +615,7 @@ bi.addfunc("getgc", function(includetables)
 	local hint = math.max(tonumber(bi.store[hintkey]) or 0, 0)
 	local capacity = math.max(hint + 2048, hint + math.floor(hint * 0.15))
 	if capacity < 4096 then
-		local counted = bi.jsonDecode(bi.bridgePost("getgc_prepare", { tables = wanttables }, 20))
+		local counted = bi.jsonDecode(bi.bridgePost("getgc_prepare", { tables = wanttables }, 60))
 		if type(counted) ~= "table" or not counted.ok then
 			local reason = type(counted) == "table" and counted.reason or "unknown error"
 			error("getgc could not read the Luau heap: " .. tostring(reason), 2)
@@ -633,7 +633,7 @@ bi.addfunc("getgc", function(includetables)
 			local filled = bi.jsonDecode(bi.bridgePost("getgc_fill", {
 				marker = marker,
 				tables = wanttables,
-			}, 30))
+			}, 60))
 			if type(filled) == "table" and filled.ok then
 				if (tonumber(filled.filled) or 0) <= 0 then
 					return {}

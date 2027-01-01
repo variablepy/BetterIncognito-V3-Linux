@@ -86,6 +86,10 @@ tp_queue = deque()
 tp_lock = threading.Lock()
 gc_collect_lock = threading.RLock()
 gclock = gc_collect_lock
+gc_cond = threading.Condition()
+gc_waiting_debug = [0]
+gc_completed_debug = [0]
+gc_chunk_budget = 0.08
 
 
 def queue_teleport(source):
@@ -160,27 +164,302 @@ def gc_instances_batch(body):
     return json.dumps({"filled": filled})
 
 
+def _gc_ptr_valid(address):
+    return isinstance(address, int) and 0x10000 <= address <= 0x7FFFFFFFFFFF
+
+
+def _gc_page_blocks(mem, header, offs, currentwhite, wanted=None):
+    block_size = header.get("block_size", 0)
+    count = header.get("count", 0)
+    data = header.get("data", 0)
+    if block_size <= 0 or count <= 0 or not _gc_ptr_valid(data):
+        return
+    total = count * block_size
+    free_off = offs.get("LuaPage.FreeNext", 0x30)
+    page = header.get("page", 0)
+    start = header.get("free_next", 0) + block_size
+    if start < 0:
+        start = 0
+    if start >= total:
+        return
+    processed = total
+    passes = 0
+    dead = (currentwhite & 3) ^ 3
+    while passes < 8 and start < processed:
+        passes += 1
+        length = processed - start
+        if length <= 0 or length > 0x800000:
+            break
+        try:
+            region = mem.readbytes(data + start, length)
+        except Exception:
+            break
+        if len(region) < length or len(region) < 3:
+            break
+        blocks = (length + block_size - 1) // block_size
+        valid = (len(region) - 3) // block_size + 1
+        if valid < blocks:
+            blocks = valid
+        if blocks <= 0:
+            break
+        base = data + start
+        tags = region[1:1 + blocks * block_size:block_size]
+        marks = region[2:2 + blocks * block_size:block_size]
+        for index, tag in enumerate(tags):
+            if not tag:
+                continue
+            if wanted is not None and tag not in wanted:
+                continue
+            if (marks[index] & 0x0B) == dead:
+                continue
+            yield base + index * block_size, tag
+        processed = start
+        try:
+            raw = mem.readbytes(page + free_off, 4)
+        except Exception:
+            break
+        if len(raw) < 4:
+            break
+        free_next = struct.unpack("<i", raw)[0]
+        newstart = free_next + block_size
+        if newstart < 0:
+            newstart = 0
+        if newstart >= start:
+            break
+        start = newstart
+
+
+def _gc_settle(runner, timeout=0.5):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            info = luastate.vm_state(runner.mem, runner.root, runner.offs, core=True)
+        except Exception:
+            return
+        if not info or info.get("gcstate", 0) != 3:
+            return
+        if time.monotonic() >= deadline:
+            return
+        time.sleep(0.001)
+
+
+def _gc_resume(runner, previous):
+    for attempt in range(3):
+        try:
+            if luastate.resumegc(runner.mem, runner.root, runner.offs, previous, core=True):
+                return True
+        except Exception:
+            pass
+        if attempt < 2:
+            time.sleep(0.002)
+    return False
+
+
+class gcpause:
+    def __init__(self, runner):
+        self.runner = runner
+        self.previous = None
+        self.held = False
+
+    def start(self, delay=0.0):
+        gc_collect_lock.acquire()
+        ok = False
+        try:
+            try:
+                previous = luastate.pausegc(self.runner.mem, self.runner.root, self.runner.offs, core=True)
+            except Exception:
+                previous = None
+            if previous is None:
+                return False
+            self.previous = previous
+            self.held = True
+            if delay > 0:
+                time.sleep(delay)
+            _gc_settle(self.runner)
+            ok = True
+            return True
+        finally:
+            if not ok:
+                if self.held:
+                    self.held = False
+                    try:
+                        _gc_resume(self.runner, self.previous)
+                    except Exception:
+                        pass
+                gc_collect_lock.release()
+
+    def finish(self):
+        if not self.held:
+            return True
+        self.held = False
+        previous = self.previous
+        self.previous = None
+        try:
+            return _gc_resume(self.runner, previous)
+        finally:
+            gc_collect_lock.release()
+
+
+def _gc_enter_debug():
+    with gc_cond:
+        gc_waiting_debug[0] += 1
+        gc_cond.notify_all()
+
+
+def _gc_leave_debug():
+    with gc_cond:
+        if gc_waiting_debug[0] > 0:
+            gc_waiting_debug[0] -= 1
+        gc_completed_debug[0] += 1
+        gc_cond.notify_all()
+
+
+def _gc_cooperate(timeout=5.0):
+    with gc_cond:
+        if gc_waiting_debug[0] <= 0:
+            return
+        target = gc_completed_debug[0] + 1
+        deadline = time.monotonic() + timeout
+        while gc_waiting_debug[0] > 0 and gc_completed_debug[0] < target:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            gc_cond.wait(min(remaining, 0.05))
+
+
+def _gc_scan_pages(runner, seen, budget, visit, wanted=None):
+    mem = runner.mem
+    root = runner.root
+    offs = runner.offs
+    pages, currentwhite = luastate.gcpages(mem, root, offs, core=True)
+    deadline = time.monotonic() + budget
+    progressed = False
+    for header in pages:
+        page = header.get("page", 0)
+        if not page or page in seen:
+            continue
+        seen.add(page)
+        progressed = True
+        try:
+            for address, tag in _gc_page_blocks(mem, header, offs, currentwhite, wanted):
+                visit(address, tag)
+        except Exception:
+            pass
+        if time.monotonic() >= deadline:
+            break
+    return progressed
+
+
+def _gc_collect_chunk(runner, seen, include_tables):
+    values = []
+
+    def visit(address, tag):
+        values.append((address, tag))
+
+    wanted = (6, 7, 8) if include_tables else (7, 8)
+    progressed = _gc_scan_pages(runner, seen, gc_chunk_budget, visit, wanted)
+    return values, progressed
+
+
+def _gc_find_holder(runner, marker_bytes):
+    mem = runner.mem
+    offs = runner.offs
+    seen = set()
+    candidates = set()
+    checked = set()
+    stack_off = offs.get("LuaState.Stack", 0x40)
+    stack_last_off = offs.get("LuaState.StackLast", 0x28)
+    ttype_off = offs.get("TValue.Type", 0xC)
+    first = True
+    while True:
+        _gc_cooperate()
+        session = gcpause(runner)
+        if not session.start(0.02 if first else 0.0):
+            return (None, "the Luau collector is unavailable")
+        first = False
+        found = None
+        problem = ""
+        progressed = False
+        newcandidates = []
+        try:
+            def visit(address, tag):
+                try:
+                    stack = mem.readptr(address + stack_off)
+                    stack_last = mem.readptr(address + stack_last_off)
+                except Exception:
+                    return
+                if not _gc_ptr_valid(stack) or not _gc_ptr_valid(stack_last):
+                    return
+                size = stack_last - stack
+                if size <= 0 or size > 0x100000:
+                    return
+                try:
+                    raw = mem.readbytes(stack, size)
+                except Exception:
+                    return
+                if len(raw) < size:
+                    return
+                for offset in range(0, size - 15, 16):
+                    if struct.unpack_from("<i", raw, offset + ttype_off)[0] != 6:
+                        continue
+                    value = struct.unpack_from("<Q", raw, offset)[0]
+                    if _gc_ptr_valid(value) and value not in candidates:
+                        candidates.add(value)
+                        newcandidates.append(value)
+
+            progressed = _gc_scan_pages(runner, seen, gc_chunk_budget, visit, (9,))
+            for candidate in newcandidates:
+                if candidate in checked:
+                    continue
+                checked.add(candidate)
+                try:
+                    holder = luastate.tablehasmarker(mem, candidate, marker_bytes, offs)
+                except Exception:
+                    holder = None
+                if holder is not None:
+                    found = holder
+                    break
+        except Exception as issue:
+            problem = str(issue)
+        finally:
+            session.finish()
+        if problem:
+            return (None, problem)
+        if found is not None:
+            return (found, "")
+        if not progressed:
+            return (None, "result table was not found")
+
+
 def getgcprepare(body):
     runner = listener.get("runner")
     if runner is None or not runner.usable() or runner.root is None:
         return json.dumps({"ok": False, "count": 0, "reason": "no memory access"})
     include_tables = bool(body.get("tables", False))
-    with gclock:
-        previous = luastate.pausegc(runner.mem, runner.root, runner.offs, core=True)
-        if previous is None:
+    seen = set()
+    count = 0
+    first = True
+    while True:
+        _gc_cooperate()
+        session = gcpause(runner)
+        if not session.start(0.02 if first else 0.0):
             return json.dumps({"ok": False, "count": 0, "reason": "the Luau collector is unavailable"})
+        first = False
+        values = []
+        progressed = False
+        problem = ""
         try:
-            time.sleep(0.02)
-            try:
-                values = luastate.walkgcvalues(runner.mem, runner.root, runner.offs, include_tables=include_tables, core=True)
-            except Exception as problem:
-                return json.dumps({"ok": False, "count": 0, "reason": str(problem)})
-            return json.dumps({"ok": True, "count": len(values)})
+            values, progressed = _gc_collect_chunk(runner, seen, include_tables)
+        except Exception as issue:
+            problem = str(issue)
         finally:
-            try:
-                luastate.resumegc(runner.mem, runner.root, runner.offs, previous, core=True)
-            except Exception:
-                pass
+            session.finish()
+        if problem:
+            return json.dumps({"ok": False, "count": count, "reason": problem})
+        count += len(values)
+        if not progressed:
+            break
+    return json.dumps({"ok": True, "count": count})
 
 
 def getgcfill(body):
@@ -191,38 +470,57 @@ def getgcfill(body):
     if not isinstance(marker, str) or not marker:
         return json.dumps({"ok": False, "filled": 0, "reason": "missing marker"})
     include_tables = bool(body.get("tables", False))
-    with gclock:
-        previous = luastate.pausegc(runner.mem, runner.root, runner.offs, core=True)
-        if previous is None:
+    marker_bytes = marker.encode("utf-8")
+    holder, reason = _gc_find_holder(runner, marker_bytes)
+    if holder is None:
+        return json.dumps({"ok": False, "filled": 0, "reason": reason or "result table was not found"})
+    array = holder.get("array", 0)
+    capacity = holder.get("sizearray", 0)
+    if not _gc_ptr_valid(array):
+        return json.dumps({"ok": False, "filled": 0, "reason": "result table was not found"})
+    seen = set()
+    total = 0
+    first = True
+    while True:
+        _gc_cooperate()
+        session = gcpause(runner)
+        if not session.start(0.02 if first else 0.0):
             return json.dumps({"ok": False, "filled": 0, "reason": "the Luau collector is unavailable"})
+        first = False
+        values = []
+        progressed = False
+        problem = ""
+        write_error = ""
+        start_index = total
         try:
-            time.sleep(0.02)
-            try:
-                values = luastate.walkgcvalues(runner.mem, runner.root, runner.offs, include_tables=include_tables, core=True)
-            except Exception as problem:
-                return json.dumps({"ok": False, "filled": 0, "reason": str(problem)})
-            try:
-                holder = luastate.findtablewithmarker(runner.mem, runner.root, runner.offs, marker, core=True)
-            except Exception as problem:
-                return json.dumps({"ok": False, "filled": 0, "reason": str(problem)})
-            if holder is None:
-                return json.dumps({"ok": False, "filled": 0, "reason": "result table was not found"})
-            if len(values) > holder["sizearray"]:
-                return json.dumps({"ok": False, "filled": 0, "need": len(values), "reason": "result table is too small"})
-            blob = bytearray(len(values) * 16)
-            for index, (address, tag) in enumerate(values):
-                struct.pack_into("<QII", blob, index * 16, address, 0, tag)
-            chunk_size = 65536
-            for offset in range(0, len(blob), chunk_size):
-                chunk = bytes(blob[offset:offset + chunk_size])
-                if not runner.mem.writebytes(holder["array"] + offset, chunk):
-                    return json.dumps({"ok": False, "filled": offset // 16, "reason": "could not write results"})
-            return json.dumps({"ok": True, "filled": len(values)})
+            values, progressed = _gc_collect_chunk(runner, seen, include_tables)
+            if values:
+                total += len(values)
+                if total <= capacity:
+                    blob = bytearray(len(values) * 16)
+                    for index, (address, tag) in enumerate(values):
+                        struct.pack_into("<QII", blob, index * 16, address, 0, tag)
+                    base = array + start_index * 16
+                    offset = 0
+                    while offset < len(blob):
+                        chunk = bytes(blob[offset:offset + 65536])
+                        if not runner.mem.writebytes(base + offset, chunk):
+                            write_error = "could not write results"
+                            break
+                        offset += 65536
+        except Exception as issue:
+            problem = str(issue)
         finally:
-            try:
-                luastate.resumegc(runner.mem, runner.root, runner.offs, previous, core=True)
-            except Exception:
-                pass
+            session.finish()
+        if problem:
+            return json.dumps({"ok": False, "filled": 0, "reason": problem})
+        if write_error:
+            return json.dumps({"ok": False, "filled": start_index + offset // 16, "reason": write_error})
+        if not progressed:
+            break
+    if total > capacity:
+        return json.dumps({"ok": False, "filled": 0, "need": total, "reason": "result table is too small"})
+    return json.dumps({"ok": True, "filled": total})
 
 
 def debug_call(operation, body):
@@ -236,13 +534,17 @@ def debug_call(operation, body):
     offs = runner.offs
     if mem is None or not mem.valid() or not getattr(root, "addr", 0):
         raise ValueError("debug: the bridge is not attached")
-    with gc_collect_lock:
-        try:
-            return operation(mem, root, offs, body)
-        except ValueError:
-            raise
-        except Exception as problem:
-            raise ValueError("debug: " + str(problem)) from problem
+    _gc_enter_debug()
+    try:
+        with gc_collect_lock:
+            try:
+                return operation(mem, root, offs, body)
+            except ValueError:
+                raise
+            except Exception as problem:
+                raise ValueError("debug: " + str(problem)) from problem
+    finally:
+        _gc_leave_debug()
 
 
 class workspace:
@@ -1727,7 +2029,7 @@ def strictbind(self):
 class strictserver(ThreadingHTTPServer):
     allow_reuse_address = False
     daemon_threads = True
-    request_queue_size = 128
+    request_queue_size = 256
 
     def handle_error(self, request, client_address):
         return
@@ -1745,6 +2047,8 @@ class bridge:
         self.runstate = False
         self.ignored = []
         self.error = ""
+        self.lastfill = None
+        self._lastfill_lock = threading.Lock()
 
     @property
     def running(self):
@@ -1825,7 +2129,8 @@ class bridge:
         ok, detail = chunkpool.installnode(self.mem, node, blob)
         if not ok:
             return (False, detail)
-        self.lastfill = {"name": name, "size": len(blob), "container": detail["container"]}
+        with self._lastfill_lock:
+            self.lastfill = {"name": name, "size": len(blob), "container": detail["container"]}
         return (True, detail)
 
     def startserver(self):

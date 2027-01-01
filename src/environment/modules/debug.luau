@@ -137,6 +137,13 @@ local function debug_is_c(fn)
 	return ok and firstline == -1
 end
 
+local function materialize(fn)
+	if typefn(fn) == "function" then
+		pcallfn(nativeinfo, fn, "l")
+	end
+	return fn
+end
+
 local function read_meta_channel(buffer, offset)
 	return {
 		addr = buffer[offset],
@@ -172,6 +179,7 @@ local function debug_meta(target)
 		mode = "proto_meta",
 	}, 60)
 	first[2] = nil
+	first[1] = nil
 	if not ok or body ~= "1" then
 		buffer[1] = nil
 		return nil
@@ -208,6 +216,7 @@ local function debug_nups(fn)
 		capacities = { 2 },
 	}, 60)
 	channel[2] = nil
+	channel[1] = nil
 	if not ok then
 		errorfn(result, 0)
 	end
@@ -606,6 +615,7 @@ local function debug_getupvalues(fn)
 	}
 	local ok, body = pcallfn(debugfetch, "debug_upvalues", request, 60)
 	first[2] = nil
+	first[1] = nil
 	if not ok then
 		buffer[1] = nil
 		errorfn("debug.getupvalues: " .. tostringfn(body), 2)
@@ -628,6 +638,7 @@ local function debug_getconstants(fn)
 		end
 		fn = actual_function(fn)
 	end
+	materialize(fn)
 	local token, compact = debugtoken()
 	local first = debugchannel(compact, 1, 2)
 	local buffer = debugchannel(compact, 2, 257)
@@ -642,6 +653,7 @@ local function debug_getconstants(fn)
 	end
 	local ok, body = pcallfn(debugfetch, "debug_constants", request, 60)
 	first[2] = nil
+	first[1] = nil
 	if not ok then
 		buffer[1] = nil
 		errorfn("debug.getconstants: " .. tostringfn(body), 2)
@@ -1047,6 +1059,7 @@ local function debug_getconstant(fn, index)
 		end
 		fn = actual_function(fn)
 	end
+	materialize(fn)
 	index = slot_index(index, "getconstant")
 	return debug_constant_request("get", fn, index, false)
 end
@@ -1060,6 +1073,7 @@ local function debug_setconstant(fn, index, value)
 		end
 		fn = actual_function(fn)
 	end
+	materialize(fn)
 	index = slot_index(index, "setconstant")
 	debug_constant_request("set", fn, index, value)
 	return true
@@ -1267,6 +1281,9 @@ local function debug_setinfo(target, info)
 	if name == nil and source == nil and line == nil then
 		return
 	end
+	if meta == nil and typefn(fn) == "function" then
+		pcallfn(nativeinfo, fn, "l")
+	end
 	local token, compact = debugtoken()
 	local channel = debugchannel(compact, 1, 4)
 	if meta == nil then
@@ -1340,6 +1357,24 @@ local function debug_setinfo(target, info)
 	end
 end
 
+local function debug_getcallstack(level)
+	local start = typefn(level) == "number" and level or 1
+	if start < 1 then
+		start = 1
+	end
+	local stack = {}
+	local depth = start + 1
+	while true do
+		local fn = debug_info(depth, "f")
+		if fn == nil then
+			break
+		end
+		stack[#stack + 1] = { func = fn, currentline = debug_info(depth, "l") }
+		depth += 1
+	end
+	return stack
+end
+
 local debug_proxy = setmetatablefn({
 	info = debug_info,
 	getmetatable = raw_getmetatable,
@@ -1356,6 +1391,7 @@ local debug_proxy = setmetatablefn({
 	getstack = debug_getstack,
 	setstack = debug_setstack,
 	setinfo = debug_setinfo,
+	getcallstack = debug_getcallstack,
 }, { __index = debugbase })
 rawsetfn(bi.realenv, "debug", debug_proxy)
 bi.addfunc("getconstant", debug_getconstant)
@@ -1372,4 +1408,5 @@ bi.addfunc("getinfo", debug_getinfo)
 bi.addfunc("getrawmetatable", raw_getmetatable)
 bi.addfunc("setrawmetatable", raw_setmetatable)
 bi.addfunc("setinfo", debug_setinfo)
+bi.addfunc("getcallstack", debug_getcallstack)
 end

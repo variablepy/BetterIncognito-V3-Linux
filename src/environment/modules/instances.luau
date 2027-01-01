@@ -22,6 +22,7 @@ if hui == nil then
 end
 
 local nil_reg = setmetatable({}, { __mode = "k" })
+local workcheck = 256
 
 bi.rawgame.DescendantRemoving:Connect(function(inst)
 	nil_reg[inst] = true
@@ -130,12 +131,12 @@ bi.addfunc("getnilinstances", function()
 	return out
 end)
 
-local function collectscripts(includeCore, modulesOnly)
+local function collectscripts(includeCore, modulesOnly, coreflags)
 	local out = {}
 	local seen = {}
 	local descendants = bi.rawgame:GetDescendants()
 	local unparented = nilsnapshot()
-	local checkpoint = bi.workbudget()
+	local checkpoint = bi.workbudget(workcheck)
 	local function include(inst)
 		checkpoint()
 		inst = bi.unwrap(inst)
@@ -143,12 +144,19 @@ local function collectscripts(includeCore, modulesOnly)
 			return
 		end
 		local class = inst.ClassName
-		if (class == "ModuleScript" or (not modulesOnly
+		if class == "ModuleScript" or (not modulesOnly
 			and (class == "LocalScript" or class == "CoreScript"
-				or (class == "Script" and inst.RunContext == Enum.RunContext.Client))))
-			and (includeCore == true or not is_core(inst)) then
-			seen[inst] = true
-			out[#out + 1] = inst
+				or (class == "Script" and inst.RunContext == Enum.RunContext.Client))) then
+			if includeCore == true then
+				seen[inst] = true
+				out[#out + 1] = inst
+				if coreflags ~= nil and is_core(inst) then
+					coreflags[#out] = true
+				end
+			elseif not is_core(inst) then
+				seen[inst] = true
+				out[#out + 1] = inst
+			end
 		end
 	end
 	for _, inst in ipairs(descendants) do
@@ -173,7 +181,7 @@ local function collectscripts(includeCore, modulesOnly)
 end
 
 local function protectscripts(scripts)
-	local checkpoint = bi.workbudget()
+	local checkpoint = bi.workbudget(workcheck)
 	for index, inst in ipairs(scripts) do
 		checkpoint()
 		scripts[index] = bi.protect(inst)
@@ -352,7 +360,7 @@ bi.addfunc("fireproximityprompt", function(prompt)
 	local ok = false
 	local body = nil
 	if prepared then
-		ok, body = pcall(bi.bridgePost, "fireproximityprompt", { id = id }, 15)
+		ok, body = pcall(bi.bridgePost, "fireproximityprompt", { id = id }, 60)
 	end
 	clickpending[id] = nil
 	clickcleanup(folder)
@@ -411,7 +419,7 @@ bi.addfunc("firetouchinterest", function(part1, part2, toggle)
 	local ok = false
 	local body = nil
 	if prepared then
-		ok, body = pcall(bi.bridgePost, "firetouchinterest", { id = id, state = state }, 15)
+		ok, body = pcall(bi.bridgePost, "firetouchinterest", { id = id, state = state }, 60)
 	end
 	clickpending[id] = nil
 	clickcleanup(folder)
@@ -435,7 +443,24 @@ bi.addfunc("compareinstances", function(left, right)
 	return left == right
 end, "compare_instances")
 
-local function collectstates(mode, includeCore, candidates)
+local statebatchlimit = 2048
+
+local function newstateslot(folder, index)
+	local value = native_new("ObjectValue")
+	value.Name = tostring(index)
+	value.Parent = folder
+	return value
+end
+
+local function setstatevalue(slot, inst)
+	slot.Value = bi.unwrap(inst)
+end
+
+local function clearstatevalue(slot)
+	slot.Value = nil
+end
+
+local function collectstates(mode, includeCore, candidates, coreflags)
 	if type(candidates) ~= "table" or #candidates == 0 then
 		return {}
 	end
@@ -443,53 +468,153 @@ local function collectstates(mode, includeCore, candidates)
 	if folder == nil then
 		return {}
 	end
-	local checkpoint = bi.workbudget()
-	for index, inst in ipairs(candidates) do
-		checkpoint()
-		pcall(function()
-			local value = native_new("ObjectValue")
-			value.Name = tostring(index)
-			value.Value = bi.unwrap(inst)
-			value.Parent = folder
-		end)
+	if mode ~= "loaded" then
+		coreflags = nil
 	end
-	local body = nil
-	pcall(function()
-		body = bi.bridge("scriptstate", {
-			mode = mode,
-			folder = name,
-			include_core = includeCore == true,
-		}, 60)
-	end)
-	local out = {}
-	if type(body) == "string" and body ~= "" then
-		local ok, decoded = pcall(bi.jsonDecode, body)
-		if ok and type(decoded) == "table" and type(decoded.indices) == "table" then
-			for _, index in ipairs(decoded.indices) do
-				checkpoint()
-				local inst = candidates[index]
-				if inst ~= nil and (includeCore or not is_core(inst)) then
-					out[#out + 1] = bi.protect(inst)
-				end
+	local total = #candidates
+	local order = {}
+	local sentcount = 0
+	if coreflags ~= nil then
+		for index = 1, total do
+			if not coreflags[index] then
+				sentcount = sentcount + 1
+				order[sentcount] = index
 			end
 		end
+	else
+		for index = 1, total do
+			order[index] = index
+		end
+		sentcount = total
 	end
-	for _, child in ipairs(folder:GetChildren()) do
-		checkpoint()
+	local checkpoint = bi.workbudget(workcheck)
+	local slots = {}
+	local slotcount = 0
+	if sentcount > 0 then
+		local want = sentcount
+		if mode == "loaded" then
+			want = math.min(sentcount, statebatchlimit)
+		end
+		for index = 1, want do
+			checkpoint()
+			local ok, value = pcall(newstateslot, folder, index)
+			if not ok or value == nil then
+				break
+			end
+			slotcount = index
+			slots[index] = value
+		end
+	end
+	local function fillslots(start, count)
+		for offset = 0, count - 1 do
+			checkpoint()
+			slots[offset + 1].Value = bi.unwrap(candidates[order[start + offset]])
+		end
+	end
+	local loaded = {}
+	local bridgefailed = false
+	local bridgecalled = false
+	if sentcount == 0 then
+		local body = nil
 		pcall(function()
-			child.Value = nil
+			body = bi.bridge("scriptstate", {
+				mode = mode,
+				folder = name,
+				include_core = includeCore == true,
+				count = 0,
+			}, 60)
 		end)
+		if type(body) == "string" and body ~= "" then
+			local ok, decoded = pcall(bi.jsonDecode, body)
+			if ok and type(decoded) == "table" and type(decoded.indices) == "table" then
+				bridgecalled = true
+			else
+				bridgefailed = true
+			end
+		else
+			bridgefailed = true
+		end
+	elseif slotcount == 0 then
+		bridgefailed = true
+	else
+		local start = 1
+		while start <= sentcount do
+			local count = math.min(slotcount, sentcount - start + 1)
+			if not pcall(fillslots, start, count) then
+				for offset = 0, count - 1 do
+					local slot = slots[offset + 1]
+					local ok = pcall(setstatevalue, slot, candidates[order[start + offset]])
+					if not ok then
+						pcall(clearstatevalue, slot)
+					end
+				end
+			end
+			local body = nil
+			pcall(function()
+				body = bi.bridge("scriptstate", {
+					mode = mode,
+					folder = name,
+					include_core = includeCore == true,
+					count = count,
+				}, 60)
+			end)
+			if type(body) == "string" and body ~= "" then
+				local ok, decoded = pcall(bi.jsonDecode, body)
+				if ok and type(decoded) == "table" and type(decoded.indices) == "table" then
+					bridgecalled = true
+					for _, localindex in ipairs(decoded.indices) do
+						if type(localindex) == "number" and localindex >= 1 and localindex <= count then
+							loaded[order[start + localindex - 1]] = true
+						end
+					end
+				else
+					bridgefailed = true
+					break
+				end
+			else
+				bridgefailed = true
+				break
+			end
+			start = start + count
+		end
+	end
+	for index = 1, slotcount do
+		checkpoint()
+		pcall(clearstatevalue, slots[index])
 	end
 	pcall(function()
 		folder:Destroy()
 	end)
+	if bridgefailed or not bridgecalled then
+		return {}
+	end
+	local out = {}
+	for index = 1, total do
+		checkpoint()
+		local include = false
+		if coreflags ~= nil and coreflags[index] then
+			include = true
+		elseif loaded[index] then
+			local inst = candidates[index]
+			if includeCore or not is_core(inst) then
+				include = true
+			end
+		end
+		if include then
+			local inst = candidates[index]
+			if inst ~= nil then
+				out[#out + 1] = bi.protect(inst)
+			end
+		end
+	end
 	return out
 end
 
 bi.addfunc("getloadedmodules", function(includeCore)
 	local wantcore = includeCore == true
-	local candidates = collectscripts(wantcore, true)
-	return collectstates("loaded", wantcore, candidates)
+	local coreflags = wantcore and {} or nil
+	local candidates = collectscripts(wantcore, true, coreflags)
+	return collectstates("loaded", wantcore, candidates, coreflags)
 end)
 
 bi.addfunc("getrunningscripts", function(includeCore)

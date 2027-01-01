@@ -1,12 +1,35 @@
+import ctypes
 import json
 import math
+import struct
 import threading
 import time
 
 from . import chunkpool
 from ..rbx import luastate, nativecall
+from ..rbx import instance as instance_module
 from ..rbx.instance import instance
 from ..update.offsets import getoffsets
+
+try:
+    from ..rbx.mem import libc as _vm_libc, iovec as _vm_iovec
+except Exception:
+    _vm_libc = None
+    _vm_iovec = None
+
+_MIN_PTR = 0x10000
+_MAX_PTR = 0x7FFFFFFFFFFF
+
+
+def _inline_name(raw):
+    if len(raw) < 24:
+        return None
+    if raw[0] & 1:
+        return None
+    length = raw[0] >> 1
+    if length > 23:
+        return None
+    return raw[1:1 + length].decode("utf-8", "replace")
 
 blobmarker = bytes.fromhex("527a104a5b3209e0")
 requestslot = "request"
@@ -34,6 +57,8 @@ class service:
         self.handled = 0
         self.vault = None
         self.fscalls = 0
+        self.descriptors = {}
+        self.descriptorpid = 0
 
     def holder(self):
         node = self.root
@@ -251,7 +276,106 @@ class service:
 
         return ("", True)
 
-    def _scriptstate_entries(self, folder_name):
+    def _batch_read(self, requests):
+        if not requests:
+            return []
+        out = [b""] * len(requests)
+        valid_indices = []
+        for position, item in enumerate(requests):
+            address, size = item
+            if size > 0 and _MIN_PTR <= address <= _MAX_PTR:
+                valid_indices.append(position)
+        if not valid_indices:
+            return out
+        mem = self.mem
+        pid = getattr(mem, "pid", 0) or 0
+        usable = bool(pid and _vm_libc is not None and _vm_iovec is not None)
+        if usable:
+            try:
+                if hasattr(mem, "valid") and not mem.valid():
+                    usable = False
+            except Exception:
+                usable = False
+        if not usable:
+            for position in valid_indices:
+                address, size = requests[position]
+                try:
+                    out[position] = mem.readbytes(address, size) or b""
+                except Exception:
+                    out[position] = b""
+            return out
+        cursor = 0
+        while cursor < len(valid_indices):
+            chunk = valid_indices[cursor:cursor + 900]
+            cursor += len(chunk)
+            total = 0
+            for position in chunk:
+                total += requests[position][1]
+            try:
+                local = (ctypes.c_char * total)()
+                localvec = _vm_iovec(ctypes.cast(local, ctypes.c_void_p), total)
+                remote = (_vm_iovec * len(chunk))(*[
+                    _vm_iovec(ctypes.c_void_p(requests[position][0]), requests[position][1])
+                    for position in chunk
+                ])
+                got = _vm_libc.process_vm_readv(
+                    pid,
+                    ctypes.byref(localvec),
+                    1,
+                    ctypes.byref(remote),
+                    len(chunk),
+                    0,
+                )
+            except Exception:
+                got = -1
+            if got == total:
+                data = local.raw
+                offset = 0
+                for position in chunk:
+                    size = requests[position][1]
+                    out[position] = data[offset:offset + size]
+                    offset += size
+            else:
+                for position in chunk:
+                    address, size = requests[position]
+                    try:
+                        out[position] = mem.readbytes(address, size) or b""
+                    except Exception:
+                        out[position] = b""
+        return out
+
+    def _read_ptrs(self, addrs, offset):
+        if not addrs:
+            return []
+        raws = self._batch_read([(addr + offset if addr else 0, 8) for addr in addrs])
+        return [
+            struct.unpack_from("<Q", raw, 0)[0] if len(raw) >= 8 else 0
+            for raw in raws
+        ]
+
+    def _descriptor_classname(self, descriptor):
+        if not isinstance(descriptor, int) or descriptor < _MIN_PTR or descriptor > _MAX_PTR:
+            return ""
+        pid = getattr(self.mem, "pid", 0) or 0
+        if pid != self.descriptorpid:
+            self.descriptors = {}
+            self.descriptorpid = pid
+        cached = self.descriptors.get(descriptor)
+        if cached is not None:
+            return cached
+        offs = self.offs or getoffsets()
+        try:
+            container = self.mem.readptr(
+                descriptor + offs.get("Instance.ClassName", 0x8)
+            )
+            name = self.mem.readstring(container) if container else ""
+        except Exception:
+            name = ""
+        if len(self.descriptors) < 4096:
+            self.descriptors[descriptor] = name
+        return name
+
+    def _scriptstate_entries(self, folder_name, limit=None):
         if not isinstance(folder_name, str) or not folder_name:
             return []
         node = self.root
@@ -263,61 +387,206 @@ class service:
                 return []
         offs = self.offs or getoffsets()
         value_off = offs.get("ObjectValue.Value", 0xA0)
+        name_off = offs.get("Instance.NameContainer", 0x68)
+        desc_off = offs.get("Instance.ClassDescriptor", 0x18)
+        stride = instance_module.childstride
+        begin, end, count = node.bounds()
+        if not count:
+            return []
+        block = self.mem.readbytes(begin, count * stride)
+        if len(block) < count * stride:
+            return []
+        addrs = []
+        for position in range(count):
+            raw = struct.unpack_from("<Q", block, position * stride)[0]
+            if raw:
+                addrs.append(raw)
+        if not addrs:
+            return []
+        descriptors = self._read_ptrs(addrs, desc_off)
+        wanted = []
+        for addr, descriptor in zip(addrs, descriptors):
+            if self._descriptor_classname(descriptor) == "ObjectValue":
+                wanted.append(addr)
+        if not wanted:
+            return []
+        requests = []
+        for addr in wanted:
+            requests.append((addr + name_off, 8))
+            requests.append((addr + value_off, 8))
+        raws = self._batch_read(requests)
+        names = []
+        targets = []
+        for position in range(len(wanted)):
+            name_raw = raws[position * 2]
+            value_raw = raws[position * 2 + 1]
+            names.append(struct.unpack_from("<Q", name_raw, 0)[0] if len(name_raw) >= 8 else 0)
+            targets.append(struct.unpack_from("<Q", value_raw, 0)[0] if len(value_raw) >= 8 else 0)
+        header_requests = []
+        header_positions = []
+        for position, container in enumerate(names):
+            if container:
+                header_requests.append((container, 24))
+                header_positions.append(position)
+        headers = self._batch_read(header_requests) if header_requests else []
+        header_map = {}
+        for offset, position in enumerate(header_positions):
+            header_map[position] = headers[offset]
         entries = []
-        for child in node.children():
+        for position, container in enumerate(names):
+            raw = header_map.get(position)
+            if raw is None:
+                continue
+            if raw and raw[0] & 1:
+                try:
+                    text = self.mem.readstring(container)
+                except Exception:
+                    text = ""
+            else:
+                text = _inline_name(raw)
+            if text is None:
+                continue
             try:
-                index = int(child.name())
+                index = int(text)
             except (TypeError, ValueError):
                 continue
-            if child.classname() != "ObjectValue":
-                continue
-            target = self.mem.readptr(child.addr + value_off)
-            if 0x10000 <= target <= 0x7FFFFFFFFFFF:
+            target = targets[position]
+            if _MIN_PTR <= target <= _MAX_PTR:
                 entries.append((index, target))
         entries.sort(key=lambda item: item[0])
+        if isinstance(limit, int) and not isinstance(limit, bool) and limit >= 0:
+            if entries and entries[-1][0] > limit:
+                entries = [item for item in entries if item[0] <= limit]
         return entries
 
     def _is_core_node(self, node):
-        for _ in range(128):
-            if not node or not node.addr:
-                return False
-            try:
-                name = node.name()
-            except Exception:
-                return False
-            if name in ("CoreGui", "CorePackages"):
-                return True
+        addrs = []
+        while node is not None and getattr(node, "addr", 0):
+            addrs.append(node.addr)
             try:
                 node = node.parent()
             except Exception:
-                return False
-        return False
+                break
+        if not addrs:
+            return False
+        return bool(self._core_node_many([addrs[0]])[0])
+
+    def _core_node_many(self, addrs):
+        results = [False] * len(addrs)
+        if not addrs:
+            return results
+        offs = self.offs or getoffsets()
+        name_off = offs.get("Instance.NameContainer", 0x68)
+        parent_off = offs.get("Instance.Parent", 0x60)
+        active = []
+        for position, addr in enumerate(addrs):
+            if isinstance(addr, int) and _MIN_PTR <= addr <= _MAX_PTR:
+                active.append((position, addr))
+        for _ in range(128):
+            if not active:
+                break
+            unique = list(dict.fromkeys(addr for _, addr in active))
+            unique_index = {addr: offset for offset, addr in enumerate(unique)}
+            requests = []
+            for addr in unique:
+                requests.append((addr + name_off, 8))
+                requests.append((addr + parent_off, 8))
+            raws = self._batch_read(requests)
+            containers = {}
+            parents = {}
+            for offset, addr in enumerate(unique):
+                name_raw = raws[offset * 2]
+                parent_raw = raws[offset * 2 + 1]
+                containers[addr] = struct.unpack_from("<Q", name_raw, 0)[0] if len(name_raw) >= 8 else 0
+                parents[addr] = struct.unpack_from("<Q", parent_raw, 0)[0] if len(parent_raw) >= 8 else 0
+            header_requests = []
+            header_positions = []
+            for offset, addr in enumerate(unique):
+                container = containers[addr]
+                if container:
+                    header_requests.append((container, 24))
+                    header_positions.append(offset)
+            headers = self._batch_read(header_requests) if header_requests else []
+            header_map = {}
+            for offset, position in enumerate(header_positions):
+                header_map[position] = headers[offset]
+            following = []
+            for position, addr in active:
+                offset = unique_index[addr]
+                raw = header_map.get(offset)
+                text = None
+                if raw is not None:
+                    if raw and raw[0] & 1:
+                        try:
+                            text = self.mem.readstring(containers[addr])
+                        except Exception:
+                            text = ""
+                    else:
+                        text = _inline_name(raw)
+                if text in ("CoreGui", "CorePackages"):
+                    results[position] = True
+                    continue
+                parent = parents[addr]
+                if _MIN_PTR <= parent <= _MAX_PTR:
+                    following.append((position, parent))
+            active = following
+        return results
 
     def scriptstate(self, payload):
         if not isinstance(payload, dict):
             return ("", True)
         mode = payload.get("mode", "")
         include_core = bool(payload.get("include_core", False))
-        entries = self._scriptstate_entries(payload.get("folder", ""))
+        limit = payload.get("count")
+        entries = self._scriptstate_entries(payload.get("folder", ""), limit)
         offs = self.offs or getoffsets()
         if mode == "loaded":
             info = luastate.vm_state(self.mem, self.root, offs, core=False)
             if info is None or not info.get("mainthread"):
                 return ("the script VM state is unavailable", True)
             mainthread = info["mainthread"]
+            if not entries:
+                return (json.dumps({"ok": True, "indices": []}), False)
+            targets = [target for _, target in entries]
+            descriptors = self._read_ptrs(
+                targets, offs.get("Instance.ClassDescriptor", 0x18)
+            )
+            modules = []
+            for entry, descriptor in zip(entries, descriptors):
+                if self._descriptor_classname(descriptor) == "ModuleScript":
+                    modules.append(entry)
+            if not modules:
+                return (json.dumps({"ok": True, "indices": []}), False)
+            base = offs.get("ModuleScript.ModuleVmStates", 0x120)
+            state = offs.get("ModuleScript.State", 0x128)
+            rel = state - base
+            read_len = max(0x10, rel + 1)
+            raws = self._batch_read([
+                (target + base, read_len) for _, target in modules
+            ])
+            flags = [False] * len(modules)
+            core_positions = []
+            core_targets = []
+            for position, raw in enumerate(raws):
+                loaded = False
+                if len(raw) >= 0x10 and 0 <= rel < len(raw):
+                    vm = struct.unpack_from("<Q", raw, 0)[0] & ~7
+                    if raw[rel] == 3 and _MIN_PTR <= vm <= _MAX_PTR:
+                        loaded = True
+                if loaded:
+                    flags[position] = True
+                elif include_core:
+                    core_positions.append(position)
+                    core_targets.append(modules[position][1])
+            if include_core and core_targets:
+                coreflags = self._core_node_many(core_targets)
+                for position, core in zip(core_positions, coreflags):
+                    if core:
+                        flags[position] = True
             indices = []
-            for index, target in entries:
-                try:
-                    node = instance(self.mem, offs, target)
-                    if node.classname() != "ModuleScript":
-                        continue
-                    loaded = luastate.is_module_loaded(
-                        self.mem, target, offs, mainthread, any_vm=include_core
-                    )
-                    if loaded or (include_core and self._is_core_node(node)):
-                        indices.append(index)
-                except Exception:
-                    continue
+            for position, entry in enumerate(modules):
+                if flags[position]:
+                    indices.append(entry[0])
             return (json.dumps({"ok": True, "indices": indices}), False)
         if mode == "running":
             addresses = luastate.walk_running_scripts(

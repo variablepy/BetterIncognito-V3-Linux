@@ -92,7 +92,7 @@ local websocket = {}
 local function websocketConnect(url)
 	assert(type(url) == "string" and #url > 0, "WebSocket.connect: url expected")
 
-	local id, problem = wsCall("ws_connect", url, 15)
+	local id, problem = wsCall("ws_connect", url, 45)
 	if id == nil then
 		error("WebSocket.connect: " .. tostring(problem), 2)
 	end
@@ -115,7 +115,7 @@ local function websocketConnect(url)
 		if rawget(connection, "_biClosed") or target ~= connection then
 			error("WebSocket:Send: the connection is not open", 2)
 		end
-		local ok, sendProblem = wsCall("ws_send", target.Id .. "\n" .. data, 8)
+		local ok, sendProblem = wsCall("ws_send", target.Id .. "\n" .. data, 30)
 		if ok == nil then
 			error(tostring(sendProblem), 2)
 		end
@@ -128,7 +128,7 @@ local function websocketConnect(url)
 		rawset(connection, "_biClosed", true)
 		websocketConnections[id] = nil
 		connection.OnClose.Fire(connection.OnClose)
-		wsCall("ws_close", id, 8)
+		wsCall("ws_close", id, 30)
 	end
 
 	websocketConnections[id] = connection
@@ -158,7 +158,7 @@ function ensurePollLoop()
 			for _, id in ipairs(ids) do
 				local connection = websocketConnections[id]
 				if connection ~= nil then
-					local body, problem = wsCall("ws_poll", id, 8)
+					local body, problem = wsCall("ws_poll", id, 30)
 					if body == nil then
 						if websocketConnections[id] == connection then
 							websocketConnections[id] = nil
@@ -166,7 +166,7 @@ function ensurePollLoop()
 							connection.OnError.Fire(connection.OnError, tostring(problem))
 							connection.OnClose.Fire(connection.OnClose)
 						end
-						wsCall("ws_close", id, 8)
+						wsCall("ws_close", id, 30)
 					elseif #body > 0 then
 						local finished = false
 						for _, record in ipairs(decodeWsRecords(body)) do
@@ -185,7 +185,7 @@ function ensurePollLoop()
 						end
 						if finished then
 							websocketConnections[id] = nil
-							wsCall("ws_close", id, 8)
+							wsCall("ws_close", id, 30)
 						end
 					end
 				end

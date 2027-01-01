@@ -127,6 +127,9 @@ local retired = false
 local failures = 0
 
 local pendinglogs = {}
+local loghead = 1
+local logcount = 0
+local loglimit = 600
 local logconnection = nil
 
 local function logkind(messageType)
@@ -157,10 +160,14 @@ local function queuelog(message, messageType)
 	if #text > 4000 then
 		text = string.sub(text, 1, 4000) .. "..."
 	end
-	if #pendinglogs >= 600 then
-		table.remove(pendinglogs, 1)
+	if logcount >= loglimit then
+		pendinglogs[loghead] = nil
+		loghead = (loghead % loglimit) + 1
+		logcount -= 1
 	end
-	pendinglogs[#pendinglogs + 1] = { text = text, kind = logkind(messageType) }
+	local tail = ((loghead + logcount - 1) % loglimit) + 1
+	pendinglogs[tail] = { text = text, kind = logkind(messageType) }
+	logcount += 1
 end
 
 pcall(function()
@@ -197,28 +204,41 @@ pcall(function()
 end)
 
 local function flushlogs()
-	if #pendinglogs == 0 then
+	if logcount == 0 then
 		return
 	end
-	local batch = {}
-	local count = math.min(#pendinglogs, 100)
+	local count = math.min(logcount, 100)
+	local batch = table.create(count)
 	for index = 1, count do
-		batch[index] = table.remove(pendinglogs, 1)
+		batch[index] = pendinglogs[loghead]
+		pendinglogs[loghead] = nil
+		loghead = (loghead % loglimit) + 1
+		logcount -= 1
 	end
 	local sent = pcall(bi.bridgePost, "consolelogs", { entries = batch }, 1.5)
 	if not sent then
-		for index = count, 1, -1 do
-			table.insert(pendinglogs, 1, batch[index])
+		local keepCount = math.min(logcount, loglimit - count)
+		local kept = table.create(keepCount)
+		for index = 1, keepCount do
+			kept[index] = pendinglogs[loghead]
+			loghead = (loghead % loglimit) + 1
 		end
-		while #pendinglogs > 600 do
-			table.remove(pendinglogs)
+		local fresh = {}
+		for index = 1, count do
+			fresh[index] = batch[index]
 		end
+		for index = 1, keepCount do
+			fresh[count + index] = kept[index]
+		end
+		pendinglogs = fresh
+		loghead = 1
+		logcount = count + keepCount
 	end
 end
 
 task.spawn(function()
 	while not retired and owns() do
-		if #pendinglogs > 0 then
+		if logcount > 0 then
 			pcall(flushlogs)
 		end
 		task.wait(0.15)
