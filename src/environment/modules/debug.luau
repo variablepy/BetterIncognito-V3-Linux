@@ -292,6 +292,122 @@ local function packinfo(options, short, line, name, nparams, isvararg, fn)
 	return unpackfn(values, 1, count)
 end
 
+local hiddenfuncs = setmetatablefn({}, { __mode = "k" })
+local hiddencount = 0
+
+local function functionhidden(fn)
+	if fn == nil then
+		return false
+	end
+	if hiddenfuncs[fn] then
+		return true
+	end
+	local record = record_for(fn)
+	if record ~= nil then
+		if hiddenfuncs[record.wrapper] or hiddenfuncs[record.chunk] then
+			return true
+		end
+	end
+	return false
+end
+
+local function resolvehidden(level, base, target)
+	local start = base or 3
+	local seen = target == nil and start == 3 and 1 or 0
+	local n = start
+	local skipc = false
+	local steps = 0
+	while steps < 10000 do
+		steps += 1
+		local fn
+		local line
+		if target ~= nil then
+			fn = nativeinfo(target, n, "f")
+			if fn == nil then
+				break
+			end
+			line = nativeinfo(target, n, "l")
+		else
+			fn = nativeinfo(n, "f")
+			if fn == nil then
+				break
+			end
+			line = nativeinfo(n, "l")
+		end
+		local isc = line == -1
+		local record = record_for(fn)
+		if record ~= nil and fn == record.chunk then
+			if not functionhidden(fn) and not functionhidden(record.wrapper) then
+				if seen == level then
+					local outn = n
+					if target == nil then
+						outn = n - 1
+					end
+					return {
+						native = outn,
+						fn = record.wrapper,
+						nativefn = fn,
+						record = record,
+						thread = target,
+					}
+				end
+				seen += 1
+			end
+			skipc = true
+			n += 1
+		else
+			local hide = false
+			if record ~= nil and fn == record.wrapper then
+				hide = true
+				skipc = false
+			elseif skipc and isc then
+				hide = true
+				skipc = false
+			elseif skipc then
+				skipc = false
+			end
+			if functionhidden(fn) then
+				hide = true
+			end
+			if not hide then
+				if seen == level then
+					local outn = n
+					if target == nil then
+						outn = n - 1
+					end
+					return {
+						native = outn,
+						fn = fn,
+						nativefn = fn,
+						record = nil,
+						thread = target,
+					}
+				end
+				seen += 1
+			end
+			n += 1
+		end
+	end
+	return nil
+end
+
+local function setstackhidden(fn, hidden)
+	if typefn(fn) ~= "function" then
+		errorfn("invalid argument #1 to 'setstackhidden' (function expected)", 2)
+	end
+	local was = hiddenfuncs[fn] == true
+	if hidden then
+		if not was then
+			hiddenfuncs[fn] = true
+			hiddencount += 1
+		end
+	elseif was then
+		hiddenfuncs[fn] = nil
+		hiddencount -= 1
+	end
+	return
+end
+
 local function debug_info(first, second, third)
 	local meta = meta_for(first)
 	if meta ~= nil then
@@ -336,7 +452,7 @@ local function debug_info(first, second, third)
 		if level == 0 then
 			return packinfo(options, "[C]", -1, "info", 0, true, debug_info)
 		end
-		local resolved = chunkresolve ~= nil and chunkresolve(level, 3, nil) or nil
+		local resolved = resolvehidden(level, 3, nil)
 		if resolved == nil then
 			return
 		end
@@ -346,7 +462,7 @@ local function debug_info(first, second, third)
 		end
 		return packinfo(options, short, line, name, nparams, isvararg, resolved.fn)
 	end
-	local resolved = chunkresolve ~= nil and chunkresolve(level, 0, target_thread) or nil
+	local resolved = resolvehidden(level, 0, target_thread)
 	if resolved == nil then
 		return
 	end
@@ -549,7 +665,7 @@ local function debug_getinfo(target, options)
 			set_func(debug_getinfo)
 			return result
 		end
-		local resolved = chunkresolve ~= nil and chunkresolve(level, 3, nil) or nil
+		local resolved = resolvehidden(level, 3, nil)
 		if resolved == nil then
 			errorfn("debug.getinfo: invalid function or stack level", 2)
 		end
@@ -1375,8 +1491,123 @@ local function debug_getcallstack(level)
 	return stack
 end
 
+local nativetraceback = rawgetfn(debugbase, "traceback") or traceback
+
+local function hiddennames()
+	local names = {}
+	for fn in pairsfn(hiddenfuncs) do
+		local actual = actual_function(fn)
+		local name = nativeinfo(actual, "n")
+		if typefn(name) ~= "string" or name == "" then
+			local ok, other = pcallfn(nativeinfo, fn, "n")
+			if ok and typefn(other) == "string" and other ~= "" then
+				name = other
+			end
+		end
+		if typefn(name) == "string" and name ~= "" then
+			names[#names + 1] = name
+		end
+	end
+	return names
+end
+
+local function debugtraceback(...)
+	local count = selectfn("#", ...)
+	local first = selectfn(1, ...)
+	local raw
+	local startlevel = nil
+	if typefn(first) == "thread" then
+		raw = nativetraceback(...)
+	elseif count >= 2 then
+		local second = selectfn(2, ...)
+		if typefn(second) == "number" then
+			startlevel = second + 1
+			raw = nativetraceback(first, startlevel)
+		else
+			raw = nativetraceback(...)
+		end
+	elseif count == 1 then
+		startlevel = 2
+		raw = nativetraceback(first, startlevel)
+	else
+		startlevel = 2
+		raw = nativetraceback(nil, startlevel)
+	end
+	if hiddencount == 0 or typefn(raw) ~= "string" then
+		return raw
+	end
+	local frames = nil
+	if startlevel ~= nil then
+		frames = {}
+		local lvl = startlevel
+		while true do
+			local fn = nativeinfo(lvl, "f")
+			if fn == nil then
+				break
+			end
+			if nativeinfo(lvl, "l") ~= -1 then
+				frames[#frames + 1] = functionhidden(fn)
+			end
+			lvl += 1
+		end
+	end
+	local names = hiddennames()
+	local parts = {}
+	local start = 1
+	local length = #raw
+	local frameindex = 0
+	while true do
+		local nl = stringfind(raw, "\n", start, true)
+		local stop = nl and (nl - 1) or length
+		local line = stringsub(raw, start, stop)
+		local skip = false
+		if stringfind(line, ":%d+") ~= nil then
+			frameindex += 1
+			if frames ~= nil and frames[frameindex] == true then
+				skip = true
+			end
+			if not skip and #names > 0 then
+				for index = 1, #names do
+					if stringfind(line, names[index], 1, true) then
+						skip = true
+						break
+					end
+				end
+			end
+		end
+		if not skip then
+			parts[#parts + 1] = line
+		end
+		if nl == nil then
+			break
+		end
+		start = nl + 1
+	end
+	return tableconcat(parts, "\n")
+end
+
+local nativeerror = errorfn
+
+local function debugerror(message, level)
+	local lvl = level
+	if lvl == nil then
+		lvl = 1
+	end
+	if typefn(lvl) == "number" and lvl > 0 then
+		if hiddencount > 0 then
+			local target = nativeinfo(lvl + 1, "f")
+			if target ~= nil and functionhidden(target) then
+				return nativeerror(message, 0)
+			end
+		end
+		return nativeerror(message, lvl + 1)
+	end
+	return nativeerror(message, level)
+end
+
 local debug_proxy = setmetatablefn({
 	info = debug_info,
+	traceback = debugtraceback,
 	getmetatable = raw_getmetatable,
 	setmetatable = raw_setmetatable,
 	getinfo = debug_getinfo,
@@ -1409,4 +1640,6 @@ bi.addfunc("getrawmetatable", raw_getmetatable)
 bi.addfunc("setrawmetatable", raw_setmetatable)
 bi.addfunc("setinfo", debug_setinfo)
 bi.addfunc("getcallstack", debug_getcallstack)
+bi.addfunc("setstackhidden", setstackhidden, "sethiddenstack")
+bi.addfunc("error", debugerror)
 end

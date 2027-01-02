@@ -93,7 +93,7 @@ UserInputService.WindowFocusReleased:Connect(function()
 end)
 
 bi.addfunc("isrbxactive", function()
-	return rbxactive
+	return rbxactive and bi.consolefocused ~= true
 end, "isgameactive", "iswindowactive")
 
 local cachedhwid = nil

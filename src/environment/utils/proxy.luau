@@ -58,6 +58,10 @@ do
 	}
 	local protect, unwrap
 	local foreignclosures = setmetatable({}, { __mode = "k" })
+	local signalstates = setmetatable({}, { __mode = "k" })
+	local signalowners = setmetatable({}, { __mode = "k" })
+	local realsignals = setmetatable({}, { __mode = "kv" })
+	local getsignal, signalindex, signalstate
 
 	local function isDataModel(value)
 		if value == nil then
@@ -148,7 +152,23 @@ do
 		if bi.identityblocked ~= nil and bi.identityblocked(real, key) then
 			error("This member is not accessible at the current identity", 2)
 		end
+		if nativeTypeof(real) == "RBXScriptSignal" then
+			local state = signalstates[proxy]
+			if state ~= nil then
+				local handled, result = signalindex(state, proxy, key)
+				if handled then
+					return result
+				end
+			end
+		end
 		local value = real[key]
+		if nativeTypeof(value) == "RBXScriptSignal" then
+			local owner = nil
+			if nativeTypeof(real) == "Instance" then
+				owner = real
+			end
+			return getsignal(owner, key, value)
+		end
 		if nativeType(value) ~= "function" then
 			return protect(value)
 		end
@@ -239,6 +259,230 @@ do
 		return proxy
 	end
 
+	local function callentry(entry, packed)
+		local converted = {}
+		for index = 1, packed.n do
+			converted[index] = protect(packed[index])
+		end
+		entry.Function(table.unpack(converted, 1, packed.n))
+	end
+
+	local function removeconnection(state, entry)
+		if not entry.active then
+			return
+		end
+		entry.active = false
+		entry.Connected = false
+		local index = table.find(state.connections, entry)
+		if index ~= nil then
+			table.remove(state.connections, index)
+		end
+		if entry.realconnection ~= nil then
+			local connection = entry.realconnection
+			entry.realconnection = nil
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+	end
+
+	local function addconnection(state, callback, once, parallel)
+		if nativeType(callback) ~= "function" then
+			error("Attempt to connect failed: Passed value is not a function", 3)
+		end
+		local entry = {
+			active = true,
+			once = once,
+			Function = callback,
+			Enabled = true,
+			ForeignState = false,
+			LuaConnection = true,
+			Thread = coroutine.running(),
+			Connected = true,
+		}
+		entry.Fire = function(_, ...)
+			if entry.active and entry.Enabled then
+				local packed = table.pack(...)
+				if entry.once then
+					removeconnection(state, entry)
+				end
+				callentry(entry, packed)
+			end
+		end
+		entry.Defer = function(_, ...)
+			local packed = table.pack(...)
+			local defer = task and (task.defer or task.spawn)
+			if defer ~= nil then
+				defer(function()
+					if entry.active and entry.Enabled then
+						if entry.once then
+							removeconnection(state, entry)
+						end
+						callentry(entry, packed)
+					end
+				end)
+			else
+				entry.Fire(nil, table.unpack(packed, 1, packed.n))
+			end
+		end
+		entry.Disconnect = function()
+			removeconnection(state, entry)
+		end
+		entry.Disable = function()
+			entry.Enabled = false
+		end
+		entry.Enable = function()
+			entry.Enabled = true
+		end
+		local wrapperfn = function(...)
+			if not entry.active or not entry.Enabled then
+				return
+			end
+			local packed = table.pack(...)
+			if entry.once then
+				removeconnection(state, entry)
+			end
+			callentry(entry, packed)
+		end
+		local real = state.real
+		local realconnection
+		if parallel then
+			local ok, result = pcall(function()
+				return real:ConnectParallel(wrapperfn)
+			end)
+			if ok then
+				realconnection = result
+			else
+				realconnection = real:Connect(wrapperfn)
+			end
+		else
+			realconnection = real:Connect(wrapperfn)
+		end
+		entry.realconnection = realconnection
+		table.insert(state.connections, entry)
+		return entry
+	end
+
+	local function makesignalstate(wrapper, owner, key, real)
+		local state = { real = real, owner = owner, key = key, connections = {} }
+		state.methods = {}
+		signalstates[wrapper] = state
+		local function checkreceiver(receiver)
+			if receiver ~= wrapper and incoming[receiver] ~= state.real then
+				error("Invalid receiver for protected method", 2)
+			end
+		end
+		state.methods.Connect = function(receiver, callback)
+			checkreceiver(receiver)
+			return addconnection(state, callback, false, false)
+		end
+		state.methods.Once = function(receiver, callback)
+			checkreceiver(receiver)
+			return addconnection(state, callback, true, false)
+		end
+		state.methods.ConnectParallel = function(receiver, callback)
+			checkreceiver(receiver)
+			return addconnection(state, callback, false, true)
+		end
+		return state
+	end
+
+	getsignal = function(owner, key, real)
+		local wrapper = nil
+		if owner ~= nil and key ~= nil then
+			local map = signalowners[owner]
+			if map ~= nil then
+				wrapper = map[key]
+			end
+		end
+		if wrapper == nil then
+			wrapper = realsignals[real]
+		end
+		if wrapper == nil then
+			wrapper = outgoing[real]
+		end
+		if wrapper ~= nil then
+			local state = signalstates[wrapper]
+			if state == nil then
+				state = makesignalstate(wrapper, owner, key, real)
+			else
+				state.real = real
+				if owner ~= nil and key ~= nil then
+					state.owner = owner
+					state.key = key
+				end
+			end
+			incoming[wrapper] = real
+		else
+			wrapper = newproxy(true)
+			local meta = getmetatable(wrapper)
+			meta.__index = objectIndex
+			meta.__newindex = objectNewIndex
+			meta.__tostring = objectTostring
+			meta.__metatable = "Protected RBXScriptSignal"
+			makesignalstate(wrapper, owner, key, real)
+			incoming[wrapper] = real
+		end
+		outgoing[real] = wrapper
+		realsignals[real] = wrapper
+		if owner ~= nil and key ~= nil then
+			local map = signalowners[owner]
+			if map == nil then
+				map = {}
+				signalowners[owner] = map
+			end
+			map[key] = wrapper
+		end
+		return wrapper
+	end
+
+	signalindex = function(state, wrapper, key)
+		local method = state.methods[key]
+		if method ~= nil then
+			return true, method
+		end
+		return false, nil
+	end
+
+	signalstate = function(value)
+		local state = signalstates[value]
+		if state ~= nil then
+			return state
+		end
+		local wrapper = outgoing[value]
+		if wrapper ~= nil then
+			return signalstates[wrapper]
+		end
+		local real = incoming[value]
+		if real ~= nil then
+			wrapper = realsignals[real] or outgoing[real]
+			if wrapper ~= nil then
+				return signalstates[wrapper]
+			end
+		end
+		return nil
+	end
+
+	bi.signalsend = function(state, ...)
+		if state == nil then
+			return
+		end
+		local packed = table.pack(...)
+		local snapshot = {}
+		for index = 1, #state.connections do
+			snapshot[index] = state.connections[index]
+		end
+		for index = 1, #snapshot do
+			local entry = snapshot[index]
+			if entry.active and entry.Enabled then
+				if entry.once then
+					removeconnection(state, entry)
+				end
+				callentry(entry, packed)
+			end
+		end
+	end
+
 	protect = function(value, seen)
 		local valueType = nativeType(value)
 		if valueType ~= "userdata" and valueType ~= "table" and valueType ~= "function" then
@@ -257,7 +501,10 @@ do
 		if cached ~= nil then
 			return cached
 		end
-		if kind == "Instance" or kind == "RBXScriptSignal" or kind == "RBXScriptConnection" then
+		if kind == "RBXScriptSignal" then
+			return getsignal(nil, nil, value)
+		end
+		if kind == "Instance" or kind == "RBXScriptConnection" then
 			return wrapNative(value, kind)
 		end
 		if valueType == "userdata" and not valueTypes[kind] then
@@ -314,6 +561,10 @@ do
 
 	function bi.protect(value)
 		return protect(value)
+	end
+
+	function bi.signalstate(value)
+		return signalstate(value)
 	end
 
 	function bi.enumeratedinstance(real)

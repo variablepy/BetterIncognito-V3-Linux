@@ -5,6 +5,19 @@ local nativetask = task
 local identities = setmetatable({}, { __mode = "k" })
 local owners = setmetatable({}, { __mode = "k" })
 local parallel = setmetatable({}, { __mode = "k" })
+local knownthreads = setmetatable({}, { __mode = "k" })
+
+local function registerthread(value)
+	if nativetypeof(value) == "thread" then
+		knownthreads[value] = true
+	end
+end
+
+local function registerthreads(values)
+	for index = 1, values.n do
+		registerthread(values[index])
+	end
+end
 
 local coregui = bi.rawgame:GetService("CoreGui")
 local corepackages = bi.rawgame:FindService("CorePackages")
@@ -30,6 +43,7 @@ local root = running()
 if root ~= nil then
 	owners[root] = true
 	identities[root] = 8
+	knownthreads[root] = true
 end
 
 local nativeprintidentity = rawget(bi.realenv, "printidentity")
@@ -168,14 +182,17 @@ local function wrapspawn(native)
 		local inherited = currentidentity()
 		local executor = owners[running()] == true
 		local args = table.pack(...)
-		return native(function()
+		local result = table.pack(native(function()
 			local thread = running()
+			knownthreads[thread] = true
 			if executor then
 				owners[thread] = true
 			end
 			identities[thread] = inherited
 			return fn(table.unpack(args, 1, args.n))
-		end)
+		end))
+		registerthreads(result)
+		return table.unpack(result, 1, result.n)
 	end
 end
 
@@ -194,14 +211,17 @@ tasktable.delay = function(delaytime, fn, ...)
 	local inherited = currentidentity()
 	local executor = owners[running()] == true
 	local args = table.pack(...)
-	return nativetask.delay(delaytime, function()
+	local result = table.pack(nativetask.delay(delaytime, function()
 		local thread = running()
+		knownthreads[thread] = true
 		if executor then
 			owners[thread] = true
 		end
 		identities[thread] = inherited
 		return fn(table.unpack(args, 1, args.n))
-	end)
+	end))
+	registerthreads(result)
+	return table.unpack(result, 1, result.n)
 end
 
 if nativetask.desynchronize ~= nil then
@@ -219,5 +239,19 @@ if nativetask.synchronize ~= nil then
 		return table.unpack(values, 1, values.n)
 	end
 end
+
+bi.addfunc("getallthreads", function()
+	local current = running()
+	if current ~= nil then
+		knownthreads[current] = true
+	end
+	local list = {}
+	for thread in pairs(knownthreads) do
+		if nativetypeof(thread) == "thread" then
+			list[#list + 1] = thread
+		end
+	end
+	return list
+end, "get_all_threads")
 
 bi.addfunc("task", tasktable)

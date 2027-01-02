@@ -1,16 +1,20 @@
 bi.addfunc("rconsolecreate", function()
+	bi.consolefocused = true
 	bi.bridgePost("rconsolecreate")
 end, "consolecreate")
 
 bi.addfunc("rconsoledestroy", function()
+	bi.consolefocused = false
 	bi.bridgePost("rconsoledestroy")
 end, "consoledestroy")
 
 bi.addfunc("rconsoleshow", function()
+	bi.consolefocused = true
 	bi.bridgePost("rconsoleshow")
 end, "consoleshow")
 
 bi.addfunc("rconsolehide", function()
+	bi.consolefocused = false
 	bi.bridgePost("rconsolehide")
 end, "consolehide")
 

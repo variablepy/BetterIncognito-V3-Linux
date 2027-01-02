@@ -1,4 +1,6 @@
+import base64
 import ctypes
+import hashlib
 import struct
 import time
 
@@ -2679,6 +2681,112 @@ def debug_proto(mem, root, offs, body):
         return "1"
 
     return _debug_run(mem, root, offs, body, channel_count, run)
+
+
+def stringbytes(mem, offs, pointer):
+    if not _valid_ptr(pointer):
+        return None
+    dataoff = offs.get("TString.Data", 0x18)
+    typeoff = offs.get("GCObject.Type", 0x1)
+    head = mem.readbytes(pointer, dataoff)
+    if len(head) < dataoff or head[typeoff] != LUA_TSTRING:
+        return None
+    length = struct.unpack_from("<I", head, offs.get("TString.Length", 0x14))[0]
+    if length > 0x100000:
+        return None
+    if length == 0:
+        return b""
+    data = mem.readbytes(pointer + dataoff, length)
+    if len(data) < length:
+        return None
+    return data
+
+
+def protoblob(mem, offs, proto, cache, active):
+    if proto in cache:
+        return cache[proto]
+    if proto in active:
+        raise ValueError("debug: the prototype graph is invalid")
+    active.add(proto)
+    typeoff = offs.get("GCObject.Type", 0x1)
+    head = mem.readbytes(proto + typeoff, 1)
+    if len(head) < 1 or head[0] != LUA_TPROTO:
+        raise ValueError("debug: the prototype could not be read")
+    sizeraw = mem.readbytes(proto + offs.get("Proto.SizeCode", 0xB4), 4)
+    if len(sizeraw) < 4:
+        raise ValueError("debug: the prototype code could not be read")
+    sizecode = struct.unpack("<i", sizeraw)[0]
+    if sizecode < 0 or sizecode > 0x400000:
+        raise ValueError("debug: the prototype code could not be read")
+    blob = bytearray()
+    code = b""
+    if sizecode > 0:
+        codeptr = mem.readptr(proto + offs.get("Proto.Code", 0x68))
+        if not _valid_ptr(codeptr):
+            raise ValueError("debug: the prototype code could not be read")
+        code = mem.readbytes(codeptr, sizecode * 4)
+        if len(code) < sizecode * 4:
+            raise ValueError("debug: the prototype code could not be read")
+    blob.extend(struct.pack("<I", len(code)))
+    blob.extend(code)
+    base, count = _proto_constants(mem, offs, proto)
+    blob.extend(struct.pack("<I", count))
+    if count:
+        rawconst = mem.readbytes(base, count * 16)
+        if len(rawconst) < count * 16:
+            raise ValueError("debug: the prototype constants could not be read")
+        for index in range(count):
+            entry = rawconst[index * 16:(index + 1) * 16]
+            payload, tag = _tvalue_parts(entry)
+            blob.append(tag & 0xFF)
+            if tag == LUA_TSTRING:
+                text = stringbytes(mem, offs, payload)
+                if text is None:
+                    text = b""
+                blob.extend(struct.pack("<I", len(text)))
+                blob.extend(text)
+            elif tag == LUA_TNUMBER:
+                blob.extend(entry[:8])
+            elif tag == LUA_TBOOLEAN:
+                blob.append(1 if payload else 0)
+            else:
+                blob.extend(b"\x00" * 8)
+    children, childcount = _proto_children(mem, offs, proto)
+    blob.extend(struct.pack("<I", childcount))
+    for index in range(childcount):
+        child = mem.readptr(children + index * 8)
+        if not _valid_ptr(child):
+            raise ValueError("debug: the prototype children could not be read")
+        childblob = protoblob(mem, offs, child, cache, active)
+        blob.extend(struct.pack("<I", len(childblob)))
+        blob.extend(childblob)
+    active.discard(proto)
+    result = bytes(blob)
+    cache[proto] = result
+    return result
+
+
+def functionblob(mem, root, offs, body):
+    def run(channels, vm, guard):
+        raw = _channel_read(mem, channels[0])
+        payload, tag = _tvalue_parts(raw)
+        if tag != LUA_TFUNCTION or not _valid_ptr(payload):
+            raise ValueError("debug: function expected")
+        proto = _closure_proto(mem, offs, payload)
+        blob = protoblob(mem, offs, proto, {}, set())
+        if not blob:
+            raise ValueError("debug: the function bytecode could not be read")
+        return blob
+
+    return _debug_run(mem, root, offs, body, 1, run)
+
+
+def functionbytecode(mem, root, offs, body):
+    return base64.b64encode(functionblob(mem, root, offs, body)).decode("ascii")
+
+
+def functionhash(mem, root, offs, body):
+    return hashlib.sha384(functionblob(mem, root, offs, body)).hexdigest()
 
 
 def debug_source(mem, root, offs, body):
